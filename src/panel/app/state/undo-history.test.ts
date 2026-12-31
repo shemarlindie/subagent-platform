@@ -327,7 +327,12 @@ test("a partial archive redo keeps its successful changes undoable", async () =>
 
   await controller.taskActions.archive.archive(transport.tasks);
   await history.undo();
-  tool.mockResolvedValueOnce({ task_ids: ["a"], skipped: ["b"] });
+
+  tool.mockResolvedValueOnce({
+    task_ids: ["a"],
+    skipped: [{ task_id: "b", reason: "busy" }],
+  });
+
   await history.redo();
 
   expect(state().undoNotice).toMatchObject({
@@ -338,7 +343,7 @@ test("a partial archive redo keeps its successful changes undoable", async () =>
 
   await history.undo();
 
-  expect(tool).toHaveBeenLastCalledWith("app_set_tasks_archived", {
+  expect(tool).toHaveBeenLastCalledWith("set_tasks_archived", {
     task_ids: ["a"],
     archived: false,
   });

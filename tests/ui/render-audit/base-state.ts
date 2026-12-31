@@ -233,7 +233,7 @@ function serveActions(transport: FakeTransport) {
       edit(args.task_id, ({ queue }) => ({
         queue: queue.filter(({ id }) => id !== args.message_id),
       })),
-    app_set_tasks_archived: (args) => {
+    set_tasks_archived: (args) => {
       const ids = args.task_ids as string[];
 
       for (const id of ids) {

@@ -42,7 +42,7 @@ export function currentTasks(targets: Task[], listed: Task[]) {
 
 type BatchStep<T> = (tasks: T[]) => Promise<{
   changed: T[];
-  skipped?: string[];
+  skipped?: unknown[];
   failure?: TaskBatchFailure;
 }>;
 

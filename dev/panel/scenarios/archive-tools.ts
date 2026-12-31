@@ -1,4 +1,4 @@
-import { archivable } from "../../../src/core/shared/tasks/archive.ts";
+import { archiveBlocker } from "../../../src/core/shared/tasks/archive.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
 
 // Cover both Other archived tasks and a registered checkout's archive.
@@ -28,8 +28,7 @@ export function previewArchiveTool(
 
   const archiving = !!args.archived;
 
-  const skipped =
-    archiving && !args.stop ? listed.filter((task) => !archivable(task)) : [];
+  const skipped = archiving && !args.stop ? listed.filter(archiveBlocker) : [];
 
   const changed = listed.filter((task) => !skipped.includes(task));
   const at = new Date().toISOString();
@@ -44,6 +43,9 @@ export function previewArchiveTool(
 
   return {
     task_ids: changed.map((task) => task.id),
-    skipped: skipped.map((task) => task.id),
+    skipped: skipped.map((task) => ({
+      task_id: task.id,
+      reason: archiveBlocker(task),
+    })),
   };
 }

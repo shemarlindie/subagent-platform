@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { onTestFinished, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import { commitEmpty } from "../../../../../../tests/support/git.ts";
 import { testHost } from "../../../../../../tests/support/helpers.ts";
@@ -120,10 +120,16 @@ test("a follow-up restores the missing worktree from its branch or base without 
   );
 });
 
-test("bulk archive checks ownership and skips running or pending work", async () => {
+test("bulk archive checks ownership, skips pending work and separates tasks already archived", async () => {
   const { c, store } = await setup();
   store.save(storageTask("done", "completed"));
-  store.save(storageTask("running", "running"));
+  store.save(storageTask("failed", "failed"));
+
+  // The root replied, and its child agents still run.
+  store.save({
+    ...storageTask("children", "running"),
+    root_finished_at: "2026-01-01T00:00:00.000Z",
+  });
 
   store.save({
     ...storageTask("asking", "interrupted"),
@@ -140,18 +146,32 @@ test("bulk archive checks ownership and skips running or pending work", async ()
     queue: [{ id: "m", message: "Next", from: "user", delivery: "queue" }],
   });
 
-  await assert.rejects(c.archives.set("bob", ["done"], true), /not found/);
+  store.save({ ...storageTask("foreign", "completed"), owner: "bob" });
+  await assert.rejects(archiveTasks(c, ["done", "foreign"]), /not found/);
 
-  assert.deepEqual(
-    await archiveTasks(c, ["done", "running", "asking", "queued"]),
-    {
-      task_ids: ["done"],
-      skipped: ["running", "asking", "queued"],
-    },
-  );
+  const skipped = [
+    { task_id: "children", reason: "busy" },
+    { task_id: "asking", reason: "waiting_for_input" },
+    { task_id: "queued", reason: "messages_waiting" },
+  ];
 
-  assert.deepEqual(await archiveTasks(c, ["done", "running"], false), {
-    task_ids: ["done", "running"],
+  const ids = ["done", "children", "asking", "queued"];
+
+  expect(await archiveTasks(c, ids)).toMatchObject({
+    task_ids: ["done"],
+    unchanged: [],
+    skipped,
+  });
+
+  expect(await archiveTasks(c, [...ids, "failed"])).toMatchObject({
+    task_ids: ["failed"],
+    unchanged: ["done"],
+    skipped,
+  });
+
+  expect(await archiveTasks(c, ["done", "children"], false)).toMatchObject({
+    task_ids: ["done"],
+    unchanged: ["children"],
     skipped: [],
   });
 });

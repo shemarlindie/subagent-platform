@@ -16,18 +16,23 @@ export class ArchiveStore {
     return this.store.database.orm;
   }
 
-  /** Archives a task, keeping the time of an earlier archive. */
+  /**
+   * Archives a task, keeping the time of an earlier archive. Returns whether
+   * it was unarchived before.
+   */
   archive(t: Task) {
-    this.orm
+    const added = this.orm
       .update(tasks)
       .set({ archived_at: now() })
       .where(and(eq(tasks.id, t.id), isNull(tasks.archived_at)))
       .run();
 
-    this.store.markChanged(t.owner);
+    if (added.changes) this.store.markChanged(t.owner);
+
+    return added.changes > 0;
   }
 
-  /** Unarchives a task; one that isn't archived stays unchanged. */
+  /** Unarchives a task. Returns whether it was archived before. */
   unarchive(t: Task) {
     const removed = this.orm
       .update(tasks)
@@ -36,6 +41,8 @@ export class ArchiveStore {
       .run();
 
     if (removed.changes) this.store.markChanged(t.owner);
+
+    return removed.changes > 0;
   }
 
   /**

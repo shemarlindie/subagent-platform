@@ -49,7 +49,7 @@ test("a project's header menu archives its completed tasks in scope, whatever th
   await choose("Archive completed");
 
   assert.deepEqual(tool.mock.calls, [
-    ["app_set_tasks_archived", { task_ids: ["a", "b"], archived: true }],
+    ["set_tasks_archived", { task_ids: ["a", "b"], archived: true }],
   ]);
 });
 
@@ -94,10 +94,7 @@ test("Archive completed includes previously read tasks hidden by the active filt
         read_completed: "all",
       },
     ],
-    [
-      "app_set_tasks_archived",
-      { task_ids: ["listed", "read"], archived: true },
-    ],
+    ["set_tasks_archived", { task_ids: ["listed", "read"], archived: true }],
   ]);
 });
 

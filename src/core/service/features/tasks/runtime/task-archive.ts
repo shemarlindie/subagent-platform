@@ -1,5 +1,6 @@
 import {
   archivable,
+  archiveBlocker,
   type ArchiveResult,
 } from "../../../../shared/tasks/archive.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
@@ -12,6 +13,12 @@ import { decideDelivery } from "./steer-delivery.ts";
 import { TaskChanges } from "./task-changes.ts";
 
 type StoppedWork = { turn: number; waiting: Map<string, string> };
+
+/** What an archive or unarchive did to every task it was given. */
+interface ArchiveReport extends ArchiveResult {
+  /** Tasks that were already archived or unarchived, as requested. */
+  unchanged: string[];
+}
 
 /** Commit local archive changes before updating provider sessions and cleaning up old archives. */
 export class TaskArchives {
@@ -64,25 +71,29 @@ export class TaskArchives {
       await this.c.stopTasks(tasks.filter((task) => this.c.busy(task)));
     }
 
-    const result: ArchiveResult = { task_ids: [], skipped: [] };
+    const result: ArchiveReport = { task_ids: [], unchanged: [], skipped: [] };
 
     this.c.store.transaction(() => {
       for (const id of selected) {
         const task = this.c.currentTask(owner, id);
 
         if (archived && !this.prepareArchive(task, stopping.get(id))) {
-          result.skipped.push(id);
+          const reason = archiveBlocker(task) ?? "changed";
+          result.skipped.push({ task_id: id, reason });
           continue;
         }
 
-        if (archived) this.records.archive(task);
-        else this.records.unarchive(task);
-        result.task_ids.push(id);
+        const changed = archived
+          ? this.records.archive(task)
+          : this.records.unarchive(task);
+
+        (changed ? result.task_ids : result.unchanged).push(id);
       }
     });
 
     // Apply an undo after the archive, even when both requests arrive together.
-    for (const id of result.task_ids) {
+    // A repeated request retries sessions that failed to update.
+    for (const id of [...result.task_ids, ...result.unchanged]) {
       this.last = this.sessions.track(
         id,
         this.last.then(() => archiveSession(this.c, owner, id, archived)),

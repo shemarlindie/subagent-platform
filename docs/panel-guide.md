@@ -160,13 +160,14 @@ task's title to rename it, and drag pinned tasks to reorder them.
 
 ### Archive tasks
 
-Archiving stops pending work and discards queued messages. An hour later, the
-service removes the task's worktree unless it has uncommitted changes or a
-command may still be running. The branch stays.
+In the panel, archiving stops pending work and discards queued messages. An hour
+later, the service removes the task's worktree unless it has uncommitted changes
+or a command may still be running. The branch stays.
 
 To restore a task, [send it a message](task-continuation.md#continue-a-task) or
-unarchive it. Archived tasks are under **Manage → Archived tasks** in Claude
-Code and **Projects → View archived tasks** in Codex.
+unarchive it. You can also ask in chat to archive or restore tasks, which leaves
+tasks with pending work alone. Archived tasks are under **Manage → Archived
+tasks** in Claude Code and **Projects → View archived tasks** in Codex.
 
 ### Delete tasks
 

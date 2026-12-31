@@ -37,13 +37,14 @@ test("archive hides eligible tasks immediately and keeps only confirmed changes 
   ];
 
   const { archive, tool, archived, entries, snapshot } = setup(tasks, "b");
-  tool.mockResolvedValueOnce({ task_ids: ["a"], skipped: ["b"] });
+  const skipped = [{ task_id: "b", reason: "busy" }];
+  tool.mockResolvedValueOnce({ task_ids: ["a"], skipped });
 
   const saving = archive.setArchived(tasks, true);
   assert.deepEqual(archived(), ["a", "b", "old"]);
   const result = await saving;
   assert.deepEqual(archived(), ["a", "old"]);
-  assert.deepEqual(result, { task_ids: ["a"], skipped: ["b"] });
+  assert.deepEqual(result, { task_ids: ["a"], skipped });
 
   assert.equal(snapshot().selected, "b");
   assert.ok(snapshot().actionFailure);
@@ -56,9 +57,9 @@ test("archive hides eligible tasks immediately and keeps only confirmed changes 
   assert.equal(snapshot().selected, "b");
 
   assert.deepEqual(tool.mock.calls, [
-    ["app_set_tasks_archived", { task_ids: ["a", "b"], archived: true }],
-    ["app_set_tasks_archived", { task_ids: ["a"], archived: false }],
-    ["app_set_tasks_archived", { task_ids: ["a"], archived: true }],
+    ["set_tasks_archived", { task_ids: ["a", "b"], archived: true }],
+    ["set_tasks_archived", { task_ids: ["a"], archived: false }],
+    ["set_tasks_archived", { task_ids: ["a"], archived: true }],
   ]);
 });
 
@@ -72,7 +73,11 @@ test("only a confirmed archive closes the open task and Undo restores it after a
     open.id,
   );
 
-  tool.mockResolvedValueOnce({ task_ids: [], skipped: ["open"] });
+  tool.mockResolvedValueOnce({
+    task_ids: [],
+    skipped: [{ task_id: "open", reason: "busy" }],
+  });
+
   await archive.toggle(open);
   assert.equal(entries.length, 0);
   assert.ok(snapshot().actionFailure);

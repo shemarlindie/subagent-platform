@@ -334,7 +334,7 @@ test("archive a completed task, restore it, and explicitly delete it", async ({
   const release = Promise.withResolvers<void>();
 
   await page.route(
-    "**/api/tools/app_set_tasks_archived",
+    "**/api/tools/set_tasks_archived",
     async (route) => {
       await release.promise;
       await route.continue();

@@ -502,7 +502,7 @@ async function setupChatArchive() {
 
 test("a refused archive keeps the project filter and error through refreshes", async () => {
   const { controller, transport, done, other } = await setupChatArchive();
-  const write = transport.holdNext<ArchiveResult>("app_set_tasks_archived");
+  const write = transport.holdNext<ArchiveResult>("set_tasks_archived");
   controller.run(() => controller.taskActions.archive.archive([done]));
   await write.started;
   await controller.refresh();
@@ -526,7 +526,7 @@ test("archive and Undo change visibility once each and respect a project switch 
   );
 
   for (const archive of [true, false]) {
-    const write = transport.holdNext<ArchiveResult>("app_set_tasks_archived");
+    const write = transport.holdNext<ArchiveResult>("set_tasks_archived");
 
     const change = archive
       ? controller.taskActions.archive.archive([done])

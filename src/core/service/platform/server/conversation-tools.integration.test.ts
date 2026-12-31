@@ -195,7 +195,7 @@ test("a parent reads replies by long poll and sends follow-ups as messages", asy
 
   // Both lists share one archive filter that leaves archived tasks out by
   // default. The panel's also keeps tasks it names.
-  await user("app_set_tasks_archived", { task_ids: [t.id], archived: true });
+  await parent("set_tasks_archived", { task_ids: [t.id], archived: true });
   assert.equal(await listed(), undefined);
   assert.ok((await listed({ archived: "include" }))?.archived_at);
   assert.ok((await listed({ archived: "only" }))?.archived_at);
@@ -316,7 +316,7 @@ test("list_tasks counts the tasks in its scope by status and by archive state", 
   save("failed", { ...chat, status: "failed" });
   save("elsewhere", { conversation_id: "other" });
   save("private", { ...chat, owner: "bob" });
-  await user("app_set_tasks_archived", { task_ids: ["old"], archived: true });
+  await user("set_tasks_archived", { task_ids: ["old"], archived: true });
 
   assert.deepEqual(await parent("list_tasks", { mode: "counts", ...scope }), {
     scope: { ...scope, repository: null },
@@ -609,7 +609,7 @@ test("undo restores removed queued messages with their identity, and never start
   const turn = store.get(t.id, "alice").turn;
 
   // Messages queued again bring an archived task back to the lists.
-  await user("app_set_tasks_archived", { task_ids: [t.id], archived: true });
+  await user("set_tasks_archived", { task_ids: [t.id], archived: true });
   const archived = () => !!c.store.find(t.id, "alice", "only");
   expect(archived()).toBe(true);
 

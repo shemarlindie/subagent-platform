@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { SendRejectedError } from "../../../../shared/tasks/conversation/send-errors.ts";
@@ -722,18 +722,31 @@ test("archiving with stop ends the turn and discards waiting messages, without r
   const steer = await c.send("alice", t.id, "Steer", "user");
   await c.send("alice", t.id, "Later", "user", { delivery: "queue" });
 
-  const archive = (stop: boolean) =>
-    callTool(
+  const task_ids = [t.id];
+
+  expect(
+    await callTool(
       c,
       "alice",
-      "app_set_tasks_archived",
-      { task_ids: [t.id], archived: true, stop },
+      "set_tasks_archived",
+      { task_ids, archived: true },
+      testHost,
+    ),
+  ).toMatchObject({
+    task_ids: [],
+    skipped: [{ task_id: t.id, reason: "busy" }],
+  });
+
+  expect(
+    await callTool(
+      c,
+      "alice",
+      "app_stop_and_archive_tasks",
+      { task_ids },
       testHost,
       "user",
-    );
-
-  assert.deepEqual(await archive(false), { task_ids: [], skipped: [t.id] });
-  assert.deepEqual(await archive(true), { task_ids: [t.id], skipped: [] });
+    ),
+  ).toMatchObject({ task_ids, skipped: [] });
 
   const archived = store.find(t.id, "alice", "only");
   assert.equal(archived?.status, "interrupted");
@@ -762,7 +775,12 @@ test("a send accepted during an archive stop stays queued and its receipt replay
   assert.ok(context.signal.aborted);
   const received = await send();
   assert.equal(received.state, "queued");
-  assert.deepEqual(await archiving, { task_ids: [], skipped: [id] });
+
+  expect(await archiving).toMatchObject({
+    task_ids: [],
+    skipped: [{ task_id: id, reason: "messages_waiting" }],
+  });
+
   const replay = await send();
   assert.equal(replay.state, "queued");
   assert.equal(replay.message_id, received.message_id);

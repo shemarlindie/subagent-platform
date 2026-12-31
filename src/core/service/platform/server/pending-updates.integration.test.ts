@@ -155,7 +155,7 @@ test("pending updates cover replies, failures, budget stops and routed requests"
   const archived = save("archived");
   store.event(archived, "agent.reply", { text: "Archived", turn: 1 });
 
-  await user("app_set_tasks_archived", {
+  await user("set_tasks_archived", {
     task_ids: [archived.id],
     archived: true,
   });

@@ -432,7 +432,7 @@ test("linked worktrees share one project while new tasks target the chosen check
     page.getByRole("textbox", { name: "Message", exact: true }),
   ).toHaveValue("Keep this draft");
 
-  await call("app_set_tasks_archived", {
+  await call("set_tasks_archived", {
     task_ids: [exact.tasks[0].id],
     archived: true,
   });
@@ -480,7 +480,7 @@ test("archived tasks stay accessible after removing a missing project", async ({
     )
     .toEqual(["completed", "completed"]);
 
-  await call("app_set_tasks_archived", { task_ids: ids, archived: true });
+  await call("set_tasks_archived", { task_ids: ids, archived: true });
   await rename(folder, join(consoleService.directory, "moved"));
   await page.goto("/");
   await openManageProjects(page);
