@@ -19,8 +19,7 @@ import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
 import type { Task } from "../../../shared/tasks/model.ts";
-import { gitWorktrees } from "./checkout.ts";
-import { branchTip, git } from "./git.ts";
+import { git } from "./git.ts";
 import { Workspaces } from "./workspace.ts";
 
 const worktreeTask = (repository: string, id?: string): Task => ({
@@ -152,23 +151,6 @@ test("tasks started together add worktrees one at a time, and later checks ignor
   const written = basename(plans[1].workspace);
   await writeFile(join(repository, ".git/worktrees", written, "commondir"), "");
   assert.equal((await plan(first)).workspace, first.workspace);
-});
-
-test("a failed checkout removes its worktree and keeps the branch", async (t) => {
-  const { repository, workspaces } = await setup(t, {
-    ".gitattributes": "one filter=broken\n",
-    one: "1",
-  });
-
-  await git(repository, ["config", "filter.broken.smudge", "false"]);
-  await git(repository, ["config", "filter.broken.required", "true"]);
-  const saved = worktreeTask(repository);
-  const plan = await workspaces.plan(saved, "test/", () => false);
-
-  await assert.rejects(workspaces.materialize(saved, plan), /broken/);
-  assert.deepEqual(readdirSync(workspaces.root), []);
-  assert.equal((await gitWorktrees(repository)).length, 1);
-  assert.ok(plan.branch && (await branchTip(repository, plan.branch)));
 });
 
 test("inspecting creation and restoration pins the revision without running a Git filter", async (t) => {

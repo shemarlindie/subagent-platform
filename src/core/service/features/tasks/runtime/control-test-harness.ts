@@ -64,8 +64,7 @@ export async function setup(
     // A wait for a status that never comes only reports a timeout.
     if (task.result?.state === "fail") {
       for (const { id, status, error, project_review } of store.all()) {
-        const reason = error ?? project_review?.error ?? "no error";
-        console.error(`${id} ${status}: ${reason}`);
+        console.error(id, status, error ?? project_review?.error);
       }
     }
 

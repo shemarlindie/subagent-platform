@@ -7,7 +7,7 @@ import {
   entryAt,
   isMissingPathError,
 } from "../../platform/filesystem/entry-at.ts";
-import { logError, logEvent } from "../../platform/logging/logger.ts";
+import { logEvent } from "../../platform/logging/logger.ts";
 import {
   missingCheckout,
   ownCommonDirectory,
@@ -327,7 +327,8 @@ export class Workspaces {
 
   /** Create or restore only the reviewed checkout. Keep the original base when reusing a branch. */
   async materialize(t: Task, plan: WorkspacePlan, check?: () => void) {
-    const { workspace, branch, commit } = plan;
+    const { repository } = t;
+    const { workspace, branch, commit, filter } = plan;
 
     if (!branch) {
       t.workspace = workspace;
@@ -339,85 +340,48 @@ export class Workspaces {
     if (!commit) throw new Error(WORKTREE_NEEDS_GIT);
     await mkdir(this.root, { recursive: true, mode: 0o700 });
 
-    const from = await this.exclusive(t.repository, () =>
-      this.register(t, { ...plan, branch, commit }, check),
-    );
+    return this.exclusive(repository, async () => {
+      const add = ["worktree", "add"];
+      let from: "branch" | "base" | undefined;
 
-    // Writing the files can be slow, so other worktrees don't wait for it.
-    await this.checkOut(t, workspace);
+      if (t.workspace) {
+        const tip = await branchTip(repository, branch);
 
-    if (!from) t.base_commit = commit;
-    t.workspace = workspace;
-    t.branch = branch;
+        if ((tip ?? t.base_commit) !== commit) {
+          throw new Error("The worktree revision changed. Review it again.");
+        }
 
-    return from;
-  }
+        if (await replaceableRegistration(repository, workspace, branch)) {
+          add.push("--force");
+        }
 
-  /** Recheck the plan, then add its worktree without files. */
-  private async register(
-    t: Task,
-    plan: WorkspacePlan & { branch: string; commit: string },
-    check?: () => void,
-  ) {
-    const { repository } = t;
-    const { workspace, branch, commit, filter } = plan;
-    const add = ["worktree", "add", "--no-checkout"];
-    let from: "branch" | "base" | undefined;
-
-    if (t.workspace) {
-      const tip = await branchTip(repository, branch);
-
-      if ((tip ?? t.base_commit) !== commit) {
-        throw new Error("The worktree revision changed. Review it again.");
+        from = tip ? "branch" : "base";
       }
 
-      if (await replaceableRegistration(repository, workspace, branch)) {
-        add.push("--force");
+      if (check && (await realpath(this.root)) !== this.root) {
+        throw new Error("The worktree root changed. Check the workspace path.");
       }
 
-      from = tip ? "branch" : "base";
-    }
+      if ((await filterVersion(repository)) !== filter) {
+        throw new Error("Git filters changed. Check the worktree again.");
+      }
 
-    if (check && (await realpath(this.root)) !== this.root) {
-      throw new Error("The worktree root changed. Check the workspace path.");
-    }
+      if (await entryAt(workspace)) {
+        throw new Error(
+          "The worktree path is back in use. Check the checkout and retry.",
+        );
+      }
 
-    if ((await filterVersion(repository)) !== filter) {
-      throw new Error("Git filters changed. Check the worktree again.");
-    }
+      check?.();
+      if (from === "branch") await git(repository, [...add, workspace, branch]);
+      else await git(repository, [...add, "-b", branch, workspace, commit]);
 
-    if (await entryAt(workspace)) {
-      throw new Error(
-        "The worktree path is back in use. Check the checkout and retry.",
-      );
-    }
+      if (!from) t.base_commit = commit;
+      t.workspace = workspace;
+      t.branch = branch;
 
-    check?.();
-    if (from === "branch") await git(repository, [...add, workspace, branch]);
-    else await git(repository, [...add, "-b", branch, workspace, commit]);
-
-    return from;
-  }
-
-  /** Write a new worktree's files as `git worktree add` would. */
-  private async checkOut({ id, repository }: Task, workspace: string) {
-    try {
-      // Inherited variables could point the reset at another checkout.
-      await git(
-        workspace,
-        ["reset", "--hard", "--no-recurse-submodules"],
-        undefined,
-        { GIT_DIR: join(workspace, ".git"), GIT_WORK_TREE: workspace },
-      );
-    } catch (error) {
-      await this.exclusive(repository, () =>
-        git(repository, ["worktree", "remove", "--force", workspace]),
-      ).catch((failure: unknown) =>
-        logError("worktree.cleanup_failed", failure, { task_id: id }),
-      );
-
-      throw error;
-    }
+      return from;
+    });
   }
 
   /** Only report a removal when cleanup actually removes a clean worktree. */
