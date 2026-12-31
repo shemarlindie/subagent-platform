@@ -130,9 +130,9 @@ when the user asks. Pass `budget` with `send_message` to change it and continue.
 panel uses it too. A running turn can keep its old limit.
 
 Both return `budget` with `previous_max_cost_usd`, `cost_usd` and
-`max_cost_usd`. `cost_usd` is Claude's estimate for this task, which is separate
-from [plan usage](panel-guide.md#plan-usage). A send replayed from its saved
-receipt omits `budget`.
+`max_cost_usd`. `cost_usd` is Claude's estimate for this task, or `null` when
+unavailable. It is separate from [plan usage](panel-guide.md#plan-usage). A send
+replayed from its saved receipt omits `budget`.
 
 ### Retrying message sends
 
