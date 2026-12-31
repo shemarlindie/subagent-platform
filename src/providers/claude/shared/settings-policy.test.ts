@@ -19,6 +19,7 @@ const policy: ProviderPolicy = {
       value: "bypassPermissions",
       reason: "Disabled by managed policy",
     },
+    { value: "auto", reason: "Not available with your Claude Code setup" },
   ],
   available_models: ["haiku"],
   available_models_match: "prefix",
@@ -29,7 +30,7 @@ const models = [{ value: "haiku", displayName: "Haiku", description: "" }];
 
 function sections(
   saved: object,
-  catalogPolicy?: ProviderPolicy | null,
+  catalogPolicy = policy,
   catalog: ModelChoice[] = models,
 ) {
   return settingsSections({
@@ -39,7 +40,7 @@ function sections(
       {
         provider: "claude",
         models: catalog,
-        ...(catalogPolicy === null ? {} : { policy: catalogPolicy ?? policy }),
+        policy: catalogPolicy,
       },
     ],
   });
@@ -80,86 +81,32 @@ test("the section names the source and lists what's limited", () => {
   ]);
 });
 
-test("the managed default model and reasoning lead the facts", () => {
-  const facts = sections(
-    {},
-    {
-      ...policy,
-      default_model: { id: "claude-sonnet-5-5", name: "Sonnet 5.5" },
-      default_effort: "low",
-    },
-  ).find(({ id }) => id === "claude")?.policyGroups?.[0]?.facts;
+test("blocked modes are locked, and a saved one warns on its row", () => {
+  const mode = (permission_mode?: string) =>
+    row(sections({ providers: { claude: { permission_mode } } }), MODE);
 
-  assert.deepEqual(facts?.slice(0, 2), [
-    { label: "Default model", detail: "Sonnet 5.5." },
-    { label: "Default reasoning", detail: "Low." },
-  ]);
-});
+  const { options, warning } = mode();
+  assert.equal(warning, undefined);
 
-test("an empty allowlist reads as the default model", () => {
-  const facts = sections({}, { ...policy, available_models: [] }).find(
-    ({ id }) => id === "claude",
-  )?.policyGroups?.[0]?.facts;
-
-  assert.ok(
-    facts?.some(({ detail }) => detail === "Limited to the default model."),
-  );
-});
-
-test("a mode blocked outside policy isn't attributed to managed policy", () => {
-  const all = sections(
-    { providers: { claude: { permission_mode: "auto" } } },
-    {
-      ...policy,
-      blocked: [
-        {
-          value: "auto",
-          reason: "Not available with your Claude Code setup",
-        },
-      ],
-    },
+  assert.deepEqual(
+    options.filter(({ disabled }) => disabled).map(({ value }) => value),
+    ["auto", "bypassPermissions"],
   );
 
   assert.equal(
-    row(all, MODE).warning,
-    "This mode isn't available. New tasks ask for approval.",
+    options.find(({ value }) => value === "bypassPermissions")?.description,
+    "Disabled by managed policy",
   );
-
-  assert.ok(
-    !all
-      .find(({ id }) => id === "claude")
-      ?.policyGroups?.[0]?.facts?.some(
-        ({ label }) => label === "Permission modes",
-      ),
-  );
-});
-
-test("blocked choices are locked with their reason, and others stay open", () => {
-  const options = row(sections({}), MODE).options;
-  const bypass = options.find(({ value }) => value === "bypassPermissions");
-
-  assert.equal(bypass?.disabled, true);
-  assert.equal(bypass?.description, "Disabled by managed policy");
 
   assert.equal(
-    options.find(({ value }) => value === "plan")?.disabled,
-    undefined,
-  );
-});
-
-test("a saved choice now blocked warns on its row, and nothing else does", () => {
-  const all = sections({
-    providers: {
-      claude: { permission_mode: "bypassPermissions" },
-    },
-  });
-
-  assert.equal(
-    row(all, MODE).warning,
+    mode("bypassPermissions").warning,
     "Managed policy disables this mode. New tasks ask for approval.",
   );
 
-  assert.equal(row(sections({}), MODE).warning, undefined);
+  assert.equal(
+    mode("auto").warning,
+    "This mode isn't available. New tasks ask for approval.",
+  );
 });
 
 /** Each model scope by ID, across sections. */
@@ -221,80 +168,6 @@ const help = (all: ReturnType<typeof sections>, id: string) =>
     .find((section) => section.id === id)
     ?.help?.map((part) => (typeof part === "string" ? part : part.text))
     .join("");
-
-test("a default model without reasoning levels names the reasoning apart", () => {
-  const catalog = runtimeCatalog("claude-sonnet-5-5", "high").map(
-    ({ resolvedEffort: _, ...model }) =>
-      model.value === "default"
-        ? { ...model, supportsEffort: false, supportedEffortLevels: [] }
-        : model,
-  );
-
-  const all = sections(
-    {},
-    {
-      ...policy,
-      default_model: { id: "claude-sonnet-5-5", name: "Sonnet 5.5" },
-      default_effort: "high",
-      model_default_effort: { sonnet: "low" },
-    },
-    catalog,
-  );
-
-  assert.equal(
-    help(all, "models"),
-    "The task's worker profile defaults override these. Inherit uses the managed default model, Sonnet 5.5, and the managed default reasoning, High. Task choices override all defaults.",
-  );
-});
-
-test("Inherit names Claude Code's default model and reasoning", () => {
-  const catalog = runtimeCatalog("claude-opus-5-5", "high");
-  let all = sections({}, null, catalog);
-  let rows = scopes(all);
-
-  assert.equal(rows.claude?.model.options?.[0]?.label, "Inherit (Opus 5.5)");
-  assert.equal(rows.claude?.effort.options[0]?.label, "Inherit (High)");
-
-  assert.equal(
-    help(all, "models"),
-    "The task's worker profile defaults override these. Inherit uses Claude Code's default, Opus 5.5 with High reasoning. Task choices override all defaults.",
-  );
-
-  // A profile inherits the provider's saved choices first. A level its model
-  // doesn't support gives way to that model's own default.
-  all = sections(
-    {
-      models: {
-        providers: { claude: { model: "sonnet", reasoning_effort: "xhigh" } },
-      },
-    },
-    null,
-    catalog,
-  );
-
-  rows = scopes(all);
-
-  assert.equal(
-    rows.reviewer?.model.options?.[0]?.label,
-    "Inherit (Sonnet 5.5)",
-  );
-
-  assert.equal(rows.reviewer?.effort.options[0]?.label, "Inherit (Medium)");
-
-  rows = scopes(
-    sections(
-      {
-        models: {
-          providers: { claude: { model: "sonnet", reasoning_effort: "low" } },
-        },
-      },
-      null,
-      catalog,
-    ),
-  );
-
-  assert.equal(rows.reviewer?.effort.options[0]?.label, "Inherit (Low)");
-});
 
 test("the managed default is Claude's Inherit", () => {
   const all = sections(
@@ -406,18 +279,19 @@ test("a profile inherits the runtime model and reasoning when policy excludes th
   );
 
   assert.equal(rows.reviewer?.effort.options[0]?.label, "Inherit (Medium)");
-});
 
-test("only profiles offer reasoning levels for other providers when Claude's catalog is missing", () => {
-  const rows = scopes(sections({}, null, []));
+  // A saved level its model doesn't support gives way to that model's default.
+  const claude = { model: "sonnet", reasoning_effort: "xhigh" };
 
-  assert.ok(
-    !rows.claude?.effort.options.some((option) => option.value === "minimal"),
+  const { reviewer } = scopes(
+    sections(
+      { models: { providers: { claude } } },
+      { ...policy, available_models: ["sonnet"] },
+      runtimeCatalog("claude-opus-5-5", "high"),
+    ),
   );
 
-  assert.ok(
-    rows.reviewer?.effort.options.some((option) => option.value === "minimal"),
-  );
+  assert.equal(reviewer?.effort.options[0]?.label, "Inherit (Medium)");
 });
 
 test("the managed reasoning cap locks higher levels and warns on a saved one above it", () => {

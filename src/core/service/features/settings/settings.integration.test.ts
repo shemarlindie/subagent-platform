@@ -245,6 +245,15 @@ test("disabled providers' model defaults are hidden but kept, and listed models 
     settingAt(shown.values, "models.providers.claude.model"),
     "kept",
   );
+
+  // Profiles can run on any provider, so they offer levels Claude lacks.
+  const offersMinimal = (scope: string) =>
+    schemaField(shown, `models.${scope}.reasoning_effort`).enum?.includes(
+      "minimal",
+    );
+
+  assert.equal(offersMinimal("providers.claude"), false);
+  assert.equal(offersMinimal("profiles.reviewer"), true);
 });
 
 test("native model controls scope discovered models and derive reasoning choices from effective SDK metadata", () => {
