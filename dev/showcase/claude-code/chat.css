@@ -37,10 +37,7 @@ body.split {
   margin: 0 auto;
 }
 .chat-items {
-  flex: 1;
-  min-height: 0;
   padding: 24px 0 22px;
-  overflow: hidden;
 }
 .chat-user {
   align-self: flex-end;

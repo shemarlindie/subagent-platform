@@ -1,10 +1,7 @@
-// Codex and Claude design a signup flow around guest projects.
+// Codex asks Claude for an independent review of checkout.
 import type { Draft } from "../../../src/core/shared/tasks/conversation/drafts.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
-import {
-  settingOptions,
-  taskBase,
-} from "../../panel/scenarios/scenario-context.ts";
+import { taskBase } from "../../panel/scenarios/scenario-context.ts";
 import { begin, Timeline } from "../../panel/scenarios/timeline.ts";
 import {
   followUp,
@@ -24,77 +21,64 @@ export type CodexItem =
   /** An app Codex opens from a tool result, inline first. */
   | { kind: "app" };
 
-export const PROMPT = "Brainstorm with Claude on how to simplify signup.";
+export const PROMPT =
+  "Have Claude review the changes and work through any issues together.";
 
-const FOLLOW_UP = "What if they want to keep working on another device?";
-export const ANSWER = "Save on this device";
-const question = "How should guests keep their work after closing the tab?";
+export const PUSH = "Yep, looks good. Push it.";
 
-const request: NonNullable<Task["pending_input"]> = {
-  id: "showcase-guest-storage",
-  tool: "AskUserQuestion",
-  kind: "question",
-  input: {
-    questions: [
-      {
-        question,
-        header: "Guest projects",
-        multiSelect: false,
-        options: [{ label: ANSWER }, { label: "Ask them to sign up first" }],
-      },
-    ],
-  },
-};
-
-/** Codex's chat, in the order its items appear. */
+/** Codex's chat, in the order the demo reveals the items. */
 export const chat: CodexItem[] = [
-  { kind: "user", text: PROMPT },
+  {
+    kind: "user",
+    text: "Can you make it clearer when a payment is processing?",
+  },
   {
     kind: "prose",
-    text: "What if people could start a project as guests? I'll run that by Claude.",
+    text: "The Pay button now says “Processing…” until the receipt loads. All checkout tests pass.",
   },
+  { kind: "user", text: PROMPT },
+  { kind: "prose", text: "I’ll ask Claude to review the changes." },
   { kind: "row", icon: "mcp", text: "MCP start_task on subx" },
   { kind: "app" },
-  { kind: "row", icon: "extension", text: "Read Claude's question" },
+  { kind: "row", icon: "extension", text: "Read Claude’s review" },
   {
     kind: "prose",
-    text: "I'd save drafts locally so guests can come back tomorrow.",
+    text: "Claude caught something I missed. I tried it in the sandbox and got two charges for one order.",
   },
-  { kind: "row", icon: "mcp", text: "MCP respond on subx" },
-  { kind: "row", icon: "extension", text: "Read Claude's idea" },
+  {
+    kind: "prose",
+    text: "I fixed it on the server. If the order is already paid, we return the original receipt.",
+  },
   { kind: "row", icon: "mcp", text: "MCP send_message on subx" },
-  { kind: "row", icon: "extension", text: "Read Claude's reply" },
+  { kind: "row", icon: "extension", text: "Read Claude’s reply" },
   {
     kind: "prose",
-    text: "Let guests start right away. Autosave on this device and offer signup when they want to share or sync.",
+    text: "I added a test for that case. All checkout tests pass.",
   },
+  { kind: "user", text: PUSH },
 ];
 
-/** The task's steps, in order. */
-export const STEP = {
-  idea: 0,
-  question: 1,
-  answered: 2,
-  sharing: 3,
-  followUp: 4,
-  sync: 5,
-};
+/** The review and follow-up, in order. */
+export const STEP = { review: 0, findings: 1, followUp: 2, approved: 3 };
 
-const sharing = "Sharing could be our first natural signup prompt.";
+const findings =
+  "I found a way to **get charged twice**.\n\nRefresh before the receipt loads and the Pay button comes back, even if the payment went through.";
 
-const sync =
-  "Let them sign up to sync. Keep the local copy until the upload succeeds.";
+const followUpMessage = "I’ve updated the code. Can you take another look?";
+
+const approved =
+  "A retry now returns the receipt without charging again. New orders still go through. **Good to push.**";
 
 const storyTask: Task = {
   ...taskBase,
-  id: "showcase-signup",
-  title: "Simplify signup",
-  description: "What if people could start a project without signing up?",
+  id: "showcase-checkout-review",
+  title: "Review the checkout changes",
+  worker_profile: "reviewer",
+  description: "Can you review the checkout changes before we ship?",
   // A read-only profile starts in plan mode.
   provider_options: {
     claude: {
-      ...settingOptions().claude,
-      permission_mode: "plan",
+      ...taskBase.provider_options.claude,
       permission_source: "profile",
     },
   },
@@ -140,38 +124,22 @@ function addReply(
 /** The task, events and clock at a moment. */
 export function storyAt({ step, streamed = 1 }: Moment) {
   const t = new Timeline(storyTask.id, startedAt, 1);
-  begin(t, ["AskUserQuestion"]);
+  begin(t, ["Read"]);
   const second = step >= STEP.followUp;
   let draft: Draft | undefined;
 
-  if (step >= STEP.question) t.add("agent.input_required", { request });
-
-  if (step >= STEP.answered) {
-    t.add("agent.input_decision", {
-      request_id: request.id,
-      approved: true,
-      authority: "parent",
-      answers: { [question]: ANSWER },
-    }).add("agent.input_submitted", { approved: true }, 200);
+  if (step >= STEP.findings) {
+    draft = addReply(t, 1, findings, second ? 1 : streamed);
   }
 
-  if (step >= STEP.sharing) {
-    draft = addReply(t, 1, sharing, second ? 1 : streamed);
-  }
+  if (second) followUp(t, followUpMessage);
+  if (step === STEP.approved) draft = addReply(t, 2, approved, streamed);
 
-  if (second) followUp(t, FOLLOW_UP);
-  if (step === STEP.sync) draft = addReply(t, 2, sync, streamed);
-
-  const done = (step === STEP.sharing || step === STEP.sync) && !draft;
+  const done = (step === STEP.findings || step === STEP.approved) && !draft;
 
   const task: Task = {
     ...storyTask,
     status: done ? "completed" : "running",
-    ...(step === STEP.question && {
-      status: "waiting",
-      waiting_reason: "waiting_for_user",
-      pending_input: request,
-    }),
     turn: second ? 2 : 1,
     run_started_at: turnStartedAt(t),
     updated_at: t.end,

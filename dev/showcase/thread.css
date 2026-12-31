@@ -3,6 +3,19 @@
   --showcase-pane-width: 520px;
 }
 
+/* Keep short chats at the top and the newest message in view as they grow. */
+.showcase-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column-reverse;
+  min-height: 0;
+  overflow: hidden;
+}
+.showcase-scroll > .showcase-thread {
+  flex: none;
+  margin-bottom: auto;
+}
+
 /* Message motion for both demo chats. A new message opens its own space, so it
    pushes the status line down as it appears. */
 .showcase-thread {
