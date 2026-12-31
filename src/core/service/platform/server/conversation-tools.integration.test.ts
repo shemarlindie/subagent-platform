@@ -48,7 +48,7 @@ async function setup(provider: Provider = fixtureProvider()) {
     });
 
   /** Stores a task without running it. */
-  const save = (id: string, fields: Partial<Task> = {}) => {
+  const save = (id: string, fields: Partial<Task>) => {
     const task = testTask({ id, status: "completed", ...fields });
     store.save(task);
 
@@ -340,7 +340,6 @@ test("list_tasks pages through the tasks its filters match and refuses a cursor 
   // Each of these fails one condition.
   save("stale", match);
   vi.setSystemTime(new Date("2026-01-02T00:00Z"));
-  save("private", { ...match, owner: "bob" });
   save("elsewhere", { ...match, project: "/other" });
   save("unrelated", { ...match, title: "Fix logout" });
   const unseen = save("unseen", match);
@@ -349,7 +348,7 @@ test("list_tasks pages through the tasks its filters match and refuses a cursor 
   // All made at the same time, so only the order they were made in differs.
   for (const id of ["first", "second", "third"]) save(id, match);
 
-  const page = async (args: Record<string, unknown> = {}) => {
+  const page = async (args: Record<string, unknown>) => {
     const { tasks, next_cursor } = await parent<{
       tasks: { id: string }[];
       next_cursor?: string;

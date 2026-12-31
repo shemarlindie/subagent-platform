@@ -10,6 +10,7 @@ import {
 } from "drizzle-orm";
 
 import { MISSING_CHECKOUTS } from "../../../../shared/projects/project-key.ts";
+import type { Task } from "../../../../shared/tasks/model.ts";
 import {
   READ_COMPLETED_PAGE_SIZE,
   type ReadCompletedCursor,
@@ -35,7 +36,7 @@ import {
 } from "./task-rows.ts";
 import { storedSearchMatch } from "./task-search.ts";
 
-const hasField = (field: string) =>
+const hasField = (field: keyof Task) =>
   isNotNull(bodyField(field)).mapWith(Boolean);
 
 /** A completed task the owner has read, unpinned and not waiting on them. */

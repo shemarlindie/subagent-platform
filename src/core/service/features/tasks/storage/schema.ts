@@ -13,6 +13,7 @@ import {
 import {
   deliveries,
   type InputPresentation,
+  type Task,
 } from "../../../../shared/tasks/model.ts";
 import type { TaskPlan } from "../../../../shared/tasks/plan.ts";
 
@@ -130,7 +131,7 @@ export const taskKey = (id: string) =>
   sql<number>`(select ${tasks.key} from ${tasks} where ${tasks.id} = ${id})`;
 
 /** A field of the task's JSON `body`. */
-export const bodyField = (field: string) =>
+export const bodyField = (field: keyof Task) =>
   sql`json_extract(${tasks.body}, ${`$.${field}`})`;
 
 /** Whether the owner archived the task, as the task list indexes hold it. */
