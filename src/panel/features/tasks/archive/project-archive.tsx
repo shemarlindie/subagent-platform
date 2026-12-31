@@ -106,15 +106,15 @@ export function ProjectArchive({
   const reviewDeletion = () => {
     setReviewId((id) => id + 1);
     setDeleting(targets.map((task) => task.id));
+    // Drops tasks restored elsewhere, which the service refuses to delete here.
+    reload();
   };
 
   const remove = (deleteReviewed: () => Promise<void>) =>
     act(async () => {
-      try {
-        await deleteReviewed();
-      } catch (error) {
-        throw new TaskChangeError({ count: deleting.length, error });
-      }
+      await deleteReviewed().catch((error: unknown) => {
+        throw new TaskChangeError({ error });
+      });
 
       setDeleting([]);
       await controller.refresh();
@@ -204,8 +204,6 @@ export function ProjectArchive({
                   taskIds={deleting}
                   pending={disabled}
                   onCancel={() => setDeleting([])}
-                  // A restored task fails the review, so list what's left.
-                  onReviewFailed={() => reload()}
                   onConfirm={remove}
                 />
               </Presence>
