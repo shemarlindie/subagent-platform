@@ -3,6 +3,7 @@ import { logEvent, withLogContext } from "../../../platform/logging/logger.ts";
 type ReadOperation =
   | "task_list"
   | "task_counts"
+  | "task_page"
   | "chat"
   | "activity_latest"
   | "activity_turn"

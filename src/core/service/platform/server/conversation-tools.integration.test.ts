@@ -379,11 +379,12 @@ test("list_tasks applies the same filters to every mode, and the ones the panel 
     const read = <T>(mode: string) =>
       parent<T>("list_tasks", { conversation_id: null, mode, ...filter });
 
+    const { tasks } = await read<{ tasks: { id: string }[] }>("compact");
     const { total } = await read<{ total: number }>("counts");
 
     assert.deepEqual(
-      [ids(await read("summaries")), total],
-      [expected, expected.length],
+      [ids(tasks), ids(await read("summaries")), total],
+      [expected, expected, expected.length],
       JSON.stringify(filter),
     );
   }
@@ -391,6 +392,67 @@ test("list_tasks applies the same filters to every mode, and the ones the panel 
   await expect(
     parent("list_tasks", { updated_since: "2026-01-01" }),
   ).rejects.toThrow(/updated_since/);
+});
+
+test("list_tasks pages through a fixed order and refuses a cursor from other filters", async () => {
+  const { store, parent } = await setup();
+
+  type Page = { tasks: Record<string, unknown>[]; next_cursor?: string };
+
+  const page = (args: Record<string, unknown>) =>
+    parent<Page>("list_tasks", { conversation_id: null, limit: 2, ...args });
+
+  // All made at the same time, so only the order they were made in differs.
+  const save = (id: string) => {
+    const task = testTask({ id, status: "completed" });
+    store.save(task);
+
+    return task;
+  };
+
+  save("first");
+  save("second");
+  const blocked = save("third");
+
+  store.event(blocked, "agent.reply", {
+    text: "The full reply",
+    turn: 1,
+    wrap_up: { recap: "Recap", ask: "Go on?", blocked: true },
+  });
+
+  for (const mode of ["compact", "summaries"]) {
+    const { tasks, next_cursor } = await page({ mode });
+    save(`later-${mode}`);
+    const rest = await page({ mode, cursor: next_cursor });
+    store.delete(`later-${mode}`, "alice");
+
+    assert.deepEqual(
+      [...tasks, ...rest.tasks].map((task) => task.id),
+      ["third", "second", "first"],
+    );
+
+    assert.equal(rest.next_cursor, undefined);
+
+    for (const cursor of [next_cursor, "x"]) {
+      await expect(page({ mode, cursor, unread: true })).rejects.toThrow(
+        /cursor is invalid/,
+      );
+    }
+  }
+
+  const { tasks } = await page({ mode: "compact" });
+
+  assert.deepEqual(tasks[0], {
+    id: "third",
+    title: "Review",
+    status: "completed",
+    provider: "claude",
+    worker_profile: "implementer",
+    repository: "/repo",
+    updated_at: blocked.updated_at,
+    blocked: true,
+    unread: true,
+  });
 });
 
 test("a confirmed rejected send preserves its message and permits changed delivery", async () => {
