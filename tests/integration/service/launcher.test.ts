@@ -96,16 +96,15 @@ function fake(t: TestContext, handler: RequestListener) {
 
 /**
  * Stops the service a test's launcher started in `dir`, even when the test fails.
- * A failed test prints the service log first, because cleanup deletes it.
+ * A failed test prints the service's logs first, because cleanup deletes them.
  */
 function stopOnFinish(t: TestContext, dir: string) {
   t.onTestFinished(async () => {
     if (t.task.result?.state === "fail") {
-      const log = await readFile(join(dir, "service.log"), "utf8").catch(
-        String,
-      );
-
-      console.error(`service.log:\n${log}`);
+      for (const name of ["service.log", "service.jsonl"]) {
+        const log = await readFile(join(dir, name), "utf8").catch(String);
+        console.error(`${name}:\n${log}`);
+      }
     }
 
     await stopService({ data: dir }).catch(() => {});
