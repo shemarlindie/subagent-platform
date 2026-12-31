@@ -6,7 +6,7 @@ import {
   type ManualAnswer,
 } from "../../../../shared/projects/project-review.ts";
 import {
-  budgetRaiseSchema,
+  budgetChangeSchema,
   startBudgetSchema,
   startSchema,
   type InputAuthority,
@@ -97,7 +97,7 @@ async function startTaskFromTool(
   });
 }
 
-/** The agent's tools for starting, reading and stopping tasks. */
+/** The agent's tools for starting and managing tasks. */
 export function agentTaskTools(context: ToolContext) {
   const { c, owner, authority, host } = context;
 
@@ -154,10 +154,16 @@ export function agentTaskTools(context: ToolContext) {
       schema: taskId.extend({ send_pending: z.boolean().default(false) }),
       run: (a) => c.interrupt(owner, a.task_id, a.send_pending),
     }),
+    update_budget: tool({
+      description:
+        "Raise or remove an idle task's cost limit without sending a message or starting a turn. To continue the task too, pass budget to send_message instead. In your reply, tell the user the previous limit, the amount spent and the new limit from the returned budget. If you removed the limit, also warn that it can't be set again on this task.",
+      schema: taskId.extend({ budget: budgetChangeSchema }),
+      run: (a) => c.updateBudget(owner, a.task_id, a.budget),
+    }),
   };
 }
 
-/** App-only tools for starting tasks and raising their cost limit. */
+/** The app-only tool for starting tasks. */
 export function taskTools(context: ToolContext) {
   const { c, owner, host } = context;
 
@@ -192,16 +198,6 @@ export function taskTools(context: ToolContext) {
         return task.project_review
           ? { project_review: task.project_review }
           : task;
-      },
-    }),
-    app_raise_budget: tool({
-      description:
-        "User interface only: raise the cost limit on an idle task without starting a turn. Set max_cost_usd to null to remove it.",
-      schema: taskId.extend({ budget: budgetRaiseSchema }),
-      run: (a) => {
-        const task = c.applyBudget(owner, a.task_id, a.budget);
-
-        return { budget: task.budget, status: task.status };
       },
     }),
   };
