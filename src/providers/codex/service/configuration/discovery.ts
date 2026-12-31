@@ -281,11 +281,11 @@ export class CodexDiscovery {
     }),
   );
 
-  /** Codex refuses this read for an API key, which has no ChatGPT account. */
+  /** Codex keeps this record only for ChatGPT accounts. */
   accountActivity() {
     return this.withConfigClient(async (client) => {
       const { gap } = await this.readAccount(client);
-      if (gap === "signed_out") return undefined;
+      if (gap) return gap === "signed_out" ? gap : "unavailable";
 
       return dailyTokens.parse(await client.request("account/usage/read", {}))
         .dailyUsageBuckets;

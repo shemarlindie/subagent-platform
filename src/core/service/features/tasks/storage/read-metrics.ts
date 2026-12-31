@@ -12,7 +12,7 @@ type ReadOperation =
 
 /** What one read did, as `storage.read` logs it. */
 export interface ReadWork {
-  /** Tasks or events returned, or the tasks a view lists. */
+  /** Tasks, turns or events returned, or the tasks a view lists. */
   rows: number;
   /** Older events Activity read to count the ones it leaves out. */
   tally_rows: number;

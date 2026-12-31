@@ -726,8 +726,8 @@ test("get_usage adds up what turns recorded, by local day and task, without read
       store.event(task, "agent.completed", {
         usage: {
           input_tokens,
-          output_tokens: 1,
-          cache_read_input_tokens: 10,
+          output_tokens: input_tokens && 1,
+          cache_read_input_tokens: input_tokens && 10,
           cache_creation_input_tokens: 0,
         },
       });
@@ -754,11 +754,17 @@ test("get_usage adds up what turns recorded, by local day and task, without read
   turn(claude, "2026-03-02T05:30:00.000Z", "completed", [200, 300], 0.25);
   // A steer's result arrived before a restart lost the turn's end.
   turn(claude, "2026-03-03T15:00:00.000Z", undefined, [400]);
-  turn(claude, "2026-03-03T16:00:00.000Z", "interrupted", [], 0);
+  // Claude reports zeros for an interrupted turn.
+  turn(claude, "2026-03-03T16:00:00.000Z", "interrupted", [0], 0);
   turn(codex, "2026-03-03T17:00:00.000Z", "completed", [5000]);
   turn(other, "2026-03-03T17:00:00.000Z", "completed", [1]);
   turn(bob, "2026-03-03T17:00:00.000Z", "completed", [1]);
   turn(claude, "2026-03-09T04:00:00.000Z", "completed", [9000], 9);
+
+  // A restart lost this turn before its worker started.
+  claude.turn++;
+  delete claude.run_started_at;
+  store.save(claude);
 
   const week = {
     mode: "history",

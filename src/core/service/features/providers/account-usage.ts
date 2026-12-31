@@ -6,7 +6,12 @@ import {
 import { logError } from "../../platform/logging/logger.ts";
 import { within } from "../../platform/timeout.ts";
 import { signInMessage } from "./signed-out.ts";
-import type { AccountDay, PlanUsageReader } from "./types.ts";
+import type {
+  AccountActivityGap,
+  AccountDay,
+  PlanUsageGap,
+  PlanUsageReader,
+} from "./types.ts";
 
 /** Ends before the stdio proxy's 30 seconds, so one slow read can't hide the rest. */
 const READ_WAIT_MS = 20_000;
@@ -15,12 +20,14 @@ const READ_WAIT_MS = 20_000;
 const localTime = (time?: number, unitMs = 1) =>
   time === undefined ? undefined : new Date(time * unitMs).toString();
 
-function signedOut(provider: string) {
-  const command = providerMetadata(provider)?.signInCommand;
+/** Why an account has no figures, with how to sign in when that is missing. */
+function missing(provider: string, status: PlanUsageGap) {
+  const command =
+    status === "signed_out" && providerMetadata(provider)?.signInCommand;
 
   return {
     provider,
-    status: "signed_out",
+    status,
     ...(command && { message: signInMessage(command).message }),
   };
 }
@@ -33,8 +40,7 @@ export async function planLimits(provider: string, reader: PlanUsageReader) {
     READ_WAIT_MS,
   ).catch(() => "unavailable" as const);
 
-  if (usage === "signed_out") return signedOut(provider);
-  if (typeof usage === "string") return { provider, status: usage };
+  if (typeof usage === "string") return missing(provider, usage);
 
   return {
     provider,
@@ -53,7 +59,7 @@ export async function planLimits(provider: string, reader: PlanUsageReader) {
 /** The newest days on which the account a worker uses had token activity, or why there are none. */
 export async function accountActivity(
   provider: string,
-  read: () => Promise<AccountDay[] | undefined>,
+  read: () => Promise<AccountDay[] | AccountActivityGap>,
   limit: number,
 ) {
   try {
@@ -63,7 +69,7 @@ export async function accountActivity(
       READ_WAIT_MS,
     );
 
-    if (!days) return signedOut(provider);
+    if (typeof days === "string") return missing(provider, days);
 
     return {
       provider,
@@ -75,6 +81,6 @@ export async function accountActivity(
   } catch (error) {
     logError("provider.account_activity_failed", error, { provider });
 
-    return { provider, status: "unavailable" };
+    return missing(provider, "unavailable");
   }
 }

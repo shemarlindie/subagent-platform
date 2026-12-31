@@ -60,7 +60,8 @@ function readTurns(
     .orderBy(later.turn)
     .limit(1);
 
-  // A turn that failed before its worker started has only an end.
+  // A turn that failed before its worker started has only an end. One with
+  // neither time did no work.
   const at = sql<string>`coalesce(${taskTurns.started_at}, ${taskTurns.ended_at})`;
 
   return store.reads.rows("task_usage", () =>
@@ -93,6 +94,7 @@ function readTurns(
       .where(
         and(
           taskFilters(owner, filters),
+          isNotNull(at),
           since === undefined ? undefined : gte(at, since),
           before === undefined ? undefined : lt(at, before),
         ),
@@ -129,7 +131,9 @@ function total(turns: Turn[]) {
   return {
     tasks: new Set(turns.map((turn) => turn.task_id)).size,
     turns: turns.length,
-    summed_runtime_ms: sum("runtime_ms"),
+    ...(turns.some((turn) => turn.runtime_ms !== null) && {
+      summed_runtime_ms: sum("runtime_ms"),
+    }),
     ...(allTokens > 0 && { tokens: { total: allTokens, ...tokens } }),
     ...(cost > 0 && { cost_usd: cost }),
     gaps: nonZero({
