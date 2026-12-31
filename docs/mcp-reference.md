@@ -190,8 +190,8 @@ model. Authenticated raw service clients are trusted administrators.
 Model-visible tools may read settings and change ordinary defaults. The `schema`
 that `get_settings` returns gives field types, available choices, and bounds,
 and marks user-only groups with `userOnly: true`. Changing those, manually
-registering folders, raising budgets, editing folder trust and deleting tasks
-need an app-only tool. See
+registering folders, editing folder trust and deleting tasks need an app-only
+tool. See
 [the app-only tools](../src/core/service/platform/server/tools/user-tools.ts).
 
 For `list_tasks` and `app_list_tasks`, `archived` accepts `exclude` (default),
