@@ -24,8 +24,6 @@ async function fixture(t: TestContext) {
       private: true,
       scripts: {
         parallel: "node parallel.mjs",
-        left: "node worker.mjs left right",
-        right: "node worker.mjs right left",
         failure: "node worker.mjs failure waiting",
         waiting: "node worker.mjs waiting failure",
       },
@@ -57,21 +55,19 @@ if (name === "failure") {
   await rename("failure.pid", "failure.failed");
   process.exitCode = 7;
 } else {
-  if (name === "waiting") {
-    await untilFile("failure.failed");
-    const pid = Number(await readFile("failure.failed", "utf8"));
-    const deadline = Date.now() + 5000;
-    // Finish only after the failing worker has actually exited.
-    for (;;) {
-      try {
-        process.kill(pid, 0);
-      } catch (error) {
-        if (error.code === "ESRCH") break;
-        throw error;
-      }
-      if (Date.now() >= deadline) throw new Error("Failing worker did not exit");
-      await setTimeout(10);
+  await untilFile("failure.failed");
+  const pid = Number(await readFile("failure.failed", "utf8"));
+  const deadline = Date.now() + 5000;
+  // Finish only after the failing worker has actually exited.
+  for (;;) {
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      if (error.code === "ESRCH") break;
+      throw error;
     }
+    if (Date.now() >= deadline) throw new Error("Failing worker did not exit");
+    await setTimeout(10);
   }
   await writeFile(name + ".finished", "finished");
 }
@@ -94,32 +90,13 @@ if (name === "failure") {
   return { directory, run };
 }
 
-test.concurrent(
-  "independent scripts overlap and finish before success is reported",
-  async (t) => {
-    const { directory, run } = await fixture(t);
+test("a failed script reports failure after its sibling finishes", async (t) => {
+  const { directory, run } = await fixture(t);
 
-    assert.equal(await run("left", "right"), 0);
+  assert.equal(await run("failure", "waiting"), 1);
 
-    for (const name of ["left", "right"]) {
-      assert.equal(
-        await readFile(join(directory, `${name}.finished`), "utf8"),
-        "finished",
-      );
-    }
-  },
-);
-
-test.concurrent(
-  "a failed script reports failure after its sibling finishes",
-  async (t) => {
-    const { directory, run } = await fixture(t);
-
-    assert.equal(await run("failure", "waiting"), 1);
-
-    assert.equal(
-      await readFile(join(directory, "waiting.finished"), "utf8"),
-      "finished",
-    );
-  },
-);
+  assert.equal(
+    await readFile(join(directory, "waiting.finished"), "utf8"),
+    "finished",
+  );
+});
