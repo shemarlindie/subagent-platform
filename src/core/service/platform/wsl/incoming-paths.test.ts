@@ -50,6 +50,7 @@ test("only arguments that name real files are converted", () => {
     linuxArguments(paths, {
       description: "Look at C:\\repo",
       repository: "C:\\repo",
+      project: "C:\\repo",
       host_directory: "file:///C:/repo",
       attachments: [
         label,
@@ -61,6 +62,7 @@ test("only arguments that name real files are converted", () => {
   ).toEqual({
     description: "Look at C:\\repo",
     repository: "/mnt/c/repo",
+    project: "/mnt/c/repo",
     host_directory: "file:///mnt/c/repo",
     attachments: [
       label,
