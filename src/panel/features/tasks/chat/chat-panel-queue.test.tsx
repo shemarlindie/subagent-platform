@@ -7,56 +7,24 @@ import type { QueuedMessage } from "../../../../core/shared/tasks/model.ts";
 import { getElement } from "../../../shared/utils/dom-test-harness.ts";
 import { sent, setup } from "./chat-panel-test-harness.ts";
 
-test("a running task can steer an existing queued message, keeping its composer draft", async () => {
-  const { tool, view, type, composer } = setup({
-    status: "running",
-    queue: [
-      {
-        id: "msg_l",
-        message: "Left over",
-        from: "user",
-        delivery: "steer",
-        recorded: true,
-      },
-      { id: "msg_q", message: "Queued", from: "parent", delivery: "queue" },
-    ],
-  });
+test("saving a queued message replaces the text it opened with and keeps later typing", async () => {
+  const message = { id: "a", from: "user", delivery: "queue" } as const;
 
-  type("An unsent draft");
-  const row = getElement(view.container, '[data-message="msg_q"]');
-  const recorded = getElement(view.container, '[data-message="msg_l"]');
-
-  const button = getElement(row, 'button[aria-label="Steer"]');
-  expect(recorded.querySelector('button[aria-label="Steer"]')).toBeNull();
-  expect(recorded.querySelector('button[aria-label="Edit"]')).toBeNull();
-  fireEvent.click(button);
-
-  await waitFor(() =>
-    expect(sent(tool)).toEqual([
-      ["steer_queued_message", { task_id: "task-1", message_id: "msg_q" }],
-    ]),
-  );
-
-  expect(composer.value).toBe("An unsent draft");
-
-  fireEvent.click(getElement(row, 'button[aria-label="Edit"]'));
-
-  expect(row.querySelector('button[aria-label="Steer"]')).toBeNull();
-});
-
-test("saving a queued message keeps edits typed while the save is pending", async () => {
-  const { tool, view } = setup({
-    queue: [{ id: "a", message: "First", from: "user", delivery: "queue" }],
+  const { tool, view, updateTask } = setup({
+    queue: [{ ...message, message: "First" }],
   });
 
   const save = Promise.withResolvers<unknown>();
   tool.mockReturnValueOnce(save.promise);
   fireEvent.click(view.getByRole("button", { name: "Edit" }));
   const input = view.getByRole("textbox", { name: "Queued message" });
+  // The panel receives the agent's edit while the editor is open.
+  updateTask({ queue: [{ ...message, message: "Agent edit" }] });
   fireEvent.change(input, { target: { value: "Second" } });
   fireEvent.keyDown(input, { key: "Escape", isComposing: true });
   fireEvent.keyDown(input, { key: "Enter" });
   await waitFor(() => expect(tool).toHaveBeenCalledOnce());
+  expect(tool.mock.calls[0]?.[1]).toMatchObject({ previous: "First" });
 
   fireEvent.change(input, { target: { value: "Third" } });
   await act(async () => save.resolve({}));
@@ -91,6 +59,8 @@ test("queued messages reorder by dragging or Alt+arrows, behind a left-over stee
   // The left-over steer stays fixed while queued messages can move.
   assert.equal(row("msg_l").getAttribute("draggable"), "false");
   assert.equal(row("msg_a").getAttribute("draggable"), "true");
+  expect(row("msg_l").querySelector('[aria-label="Steer"]')).toBeNull();
+  expect(row("msg_l").querySelector('[aria-label="Edit"]')).toBeNull();
 
   const moved = async (count: number) =>
     waitFor(() => assert.equal(tool.mock.calls.length, count));

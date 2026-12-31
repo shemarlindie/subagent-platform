@@ -173,6 +173,7 @@ firstReplyTest(
     await composer.fill("Send this now");
     await composer.press("Control+Enter");
     await expect(queue).toContainText("Queued · 1");
+    await composer.fill("Unsent draft");
 
     await queue
       .getByRole("listitem")
@@ -187,6 +188,7 @@ firstReplyTest(
 
     await expect(sendNow).toBeVisible();
     await expect(queue).not.toContainText("Queued ·");
+    await expect(composer).toHaveValue("Unsent draft");
 
     // Interrupting delivers the pending steer as the next turn.
     await sendNow.click();

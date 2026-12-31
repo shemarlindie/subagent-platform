@@ -185,6 +185,12 @@ test.each([true, false])(
       await resumed.recover();
       assert.equal(run.mock.calls.length, 1);
       assert.throws(() => resumed.resumeQueue("alice", task.id), /Resolve/);
+
+      assert.throws(
+        () => resumed.removeQueued("alice", task.id, [first.message_id]),
+        /Resolve/,
+      );
+
       const args = { task_id: task.id, message_id: first.message_id, resend };
 
       const resolve = (authority: InputAuthority) =>

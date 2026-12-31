@@ -386,6 +386,17 @@ test("queued messages can be reordered behind the steers the worker already has"
     /stays at the front/,
   );
 
+  await assert.rejects(
+    c.editQueued(
+      "alice",
+      t.id,
+      pending.id,
+      { previous: "Pending", message: "Changed" },
+      "user",
+    ),
+    /can't be edited/,
+  );
+
   assert.throws(
     () => c.moveQueued("alice", t.id, "msg_gone", 0),
     /no longer queued/,

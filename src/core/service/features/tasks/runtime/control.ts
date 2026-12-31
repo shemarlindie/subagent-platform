@@ -838,12 +838,11 @@ export class Control {
     edit: QueuedEdit,
     by: Sender,
   ) {
-    const { message } = edit;
-    await this.checkCommand(this.executionTask(owner, id), message);
+    await this.checkCommand(this.executionTask(owner, id), edit.message);
     const t = this.executionTask(owner, id);
 
     const attached = this.attachments.list(t.id, messageId).length;
-    refuseAttachedCommand(this.runsCommands(t), message, attached);
+    refuseAttachedCommand(this.runsCommands(t), edit.message, attached);
     editQueuedMessage(this.store, t, messageId, edit, by);
 
     return t;

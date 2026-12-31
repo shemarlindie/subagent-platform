@@ -234,7 +234,7 @@ export class TaskActions {
         message: to,
       });
 
-    return changeQueue(this.context, task, () => edit(previous, message), {
+    return changeQueue(this.context.undo, task, () => edit(previous, message), {
       label: () => `Edited ${quote(previous)}`,
       undo: () => edit(message, previous),
     });
@@ -243,6 +243,7 @@ export class TaskActions {
   moveQueued(task: Task, messageId: string, index: number) {
     const text = task.queue.find((m) => m.id === messageId)?.message ?? "";
     let target = index;
+    let moved = false;
 
     // Each step sends the message back to where the last one found it.
     const move = () =>
@@ -250,12 +251,14 @@ export class TaskActions {
         task.id,
         "move_queued_message",
         { message_id: messageId, index: target },
-        ({ previous_index }) => {
+        ({ queue, previous_index }) => {
+          moved = queue[previous_index]?.id !== messageId;
           target = previous_index;
         },
       );
 
-    return changeQueue(this.context, task, move, {
+    return changeQueue(this.context.undo, task, move, {
+      changed: () => moved,
       label: () => `Moved ${quote(text)}`,
       undo: move,
     });
@@ -336,7 +339,7 @@ export class TaskActions {
     void refreshTasks(this.context);
   }
 
-  /** Shows a saved change at once. A row at least as new already includes it. */
+  /** Shows a newer reply at once. A timestamp tie waits for the next refresh. */
   private confirm(
     saved: Pick<TaskView, "id" | "updated_at">,
     changes: Partial<Task>,
@@ -387,7 +390,7 @@ export class TaskActions {
         },
       );
 
-    return changeQueue(this.context, task, remove, {
+    return changeQueue(this.context.undo, task, remove, {
       label: () => label(messages()),
       items: () =>
         targets.length > 1 ? messages().map((m) => m.message) : undefined,

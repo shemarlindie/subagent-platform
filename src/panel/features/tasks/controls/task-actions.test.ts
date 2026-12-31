@@ -336,6 +336,11 @@ test("Undo and Redo move a message back to where the service found it", async ()
   const shown = queued("a", "b", "c");
   context.patch({ tasks: [shown] });
 
+  // Chat had removed D, so C was already last.
+  context.tool.mockResolvedValueOnce({ ...shown, previous_index: 2 });
+  await actions.moveQueued(queued("a", "b", "c", "d"), "c", 3);
+  expect(entries).toEqual([]);
+
   // Chat had already moved C up, and moved it to the front before the redo.
   context.tool
     .mockResolvedValueOnce({ ...queued("c", "a", "b"), previous_index: 1 })
@@ -346,10 +351,10 @@ test("Undo and Redo move a message back to where the service found it", async ()
   const [entry] = entries;
   assert.ok(entry);
   await entry.undo();
-  await entry.redo();
+  await expect(entry.redo()).rejects.toThrow("nothing left to change");
 
   expect(context.tool.mock.calls.map(([, args]) => args.index)).toEqual([
-    0, 1, 0,
+    3, 0, 1, 0,
   ]);
 });
 

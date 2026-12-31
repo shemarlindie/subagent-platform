@@ -1,12 +1,15 @@
 import type { Task } from "../../../app/state/types.ts";
-import { taskView } from "../../../app/state/undo-history.ts";
-import type { TaskBatchContext } from "./task-batches.ts";
+import {
+  taskView,
+  type UndoRecorder,
+} from "../../../app/state/undo-history.ts";
 
 /** Resolves with the failure message, or nothing once it's done. */
 type Step = () => Promise<string | undefined>;
 
 /** Read after every step, since each can change less than the one before. */
 type QueueChange = {
+  changed?: () => boolean;
   label: () => string;
   items?: () => string[] | undefined;
   toast?: boolean;
@@ -15,20 +18,19 @@ type QueueChange = {
 
 /** Makes a queue change and remembers it. Failed writes leave history alone. */
 export function changeQueue(
-  context: TaskBatchContext,
+  history: UndoRecorder,
   task: Task,
   redo: Step,
-  { label, items, toast, undo }: QueueChange,
+  { changed = () => true, label, items, toast, undo }: QueueChange,
 ) {
-  if (context.snapshot().busy || context.closed()) return redo();
-
   const replay = async (step: Step) => {
     const error = await step();
     if (error) throw new Error(error);
+    if (!changed()) throw new Error("There is nothing left to change.");
   };
 
-  return context.undo.change(redo, (error) =>
-    error
+  return history.change(redo, (error) =>
+    error || !changed()
       ? undefined
       : {
           get label() {
