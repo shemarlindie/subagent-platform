@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import { expect, test, vi } from "vitest";
 
 import { type Event } from "../../../../shared/events/types.ts";
+import type { Task } from "../../../../shared/tasks/model.ts";
 import { useIncrementalVacuum } from "../../../platform/database/database.ts";
 import * as logging from "../../../platform/logging/logger.ts";
+import { ArchiveStore } from "./archive-store.ts";
 import { storageTask, testStore } from "./store-test-harness.ts";
+import { countTasks } from "./task-counts.ts";
 
 function deletionFixture() {
   const store = testStore();
@@ -135,6 +138,53 @@ test("task list searches follow renames and deletions, ignoring case in any scri
   save("later", "Café au lait");
   assert.deepEqual(matches("café"), ["later"]);
   assert.deepEqual(matches("merge"), []);
+});
+
+test("counts cover only the owner's tasks that match the filters", () => {
+  const store = testStore();
+
+  assert.deepEqual(countTasks(store, "alice", {}), {
+    total: 0,
+    by_status: {},
+    by_archive: {},
+  });
+
+  const archives = new ArchiveStore(store);
+
+  const save = (id: string, status: Task["status"], fields?: Partial<Task>) => {
+    const task = { ...storageTask(id, status), ...fields };
+    store.save(task);
+
+    return task;
+  };
+
+  const chat = { conversation_id: "chat" };
+  save("done", "completed", chat);
+  save("running", "running", chat);
+  save("failed", "failed");
+  save("bob", "completed", { ...chat, owner: "bob" });
+  archives.archive(save("archived", "completed", chat));
+  archives.archive(save("elsewhere", "completed", { repository: "/other" }));
+
+  assert.deepEqual(countTasks(store, "alice", { archived: "include" }), {
+    total: 5,
+    by_status: { completed: 3, running: 1, failed: 1 },
+    by_archive: { unarchived: 3, archived: 2 },
+  });
+
+  assert.deepEqual(
+    countTasks(store, "alice", { conversation: "chat", archived: "exclude" }),
+    {
+      total: 2,
+      by_status: { completed: 1, running: 1 },
+      by_archive: { unarchived: 2 },
+    },
+  );
+
+  assert.deepEqual(
+    countTasks(store, "alice", { repository: "/repo", archived: "only" }),
+    { total: 1, by_status: { completed: 1 }, by_archive: { archived: 1 } },
+  );
 });
 
 test("recent events return only the task's latest 200 in chronological order after owner checks", () => {
