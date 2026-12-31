@@ -24,7 +24,7 @@ import { Control } from "./control.ts";
 
 export { until } from "../../../../../../tests/support/until.ts";
 
-/** Wait for the provider session changes that normally finish in the background. */
+/** Archive or restore tasks, then wait for provider sessions that are still pending. */
 export async function archiveTasks(c: Control, ids: string[], archived = true) {
   const result = await c.archives.set("alice", ids, archived);
   await c.archives.sessions.settle(ids);

@@ -1,9 +1,9 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import {
-  archivable,
   archiveBlocker,
   type ArchiveResult,
+  type ArchiveSkipReason,
 } from "../../../../shared/tasks/archive.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import { logError } from "../../../platform/logging/logger.ts";
@@ -97,8 +97,9 @@ export class TaskArchives {
       for (const id of selected) {
         const task = this.c.currentTask(owner, id);
 
-        if (archived && !this.prepareArchive(task, stopping.get(id))) {
-          const reason = archiveBlocker(task) ?? "changed";
+        const reason = archived && this.prepareArchive(task, stopping.get(id));
+
+        if (reason) {
           result.skipped.push({ task_id: id, reason });
           continue;
         }
@@ -130,8 +131,7 @@ export class TaskArchives {
     ids: string[],
     archived: boolean,
   ) {
-    const sessions: ArchiveReport["sessions"] = {};
-    if (!ids.length) return sessions;
+    if (!ids.length) return {};
 
     const outcomes = new Map<string, SessionOutcome>();
 
@@ -152,21 +152,27 @@ export class TaskArchives {
       delay(SESSION_WAIT_MS, undefined, { ref: false }),
     ]);
 
-    for (const id of ids) {
-      (sessions[outcomes.get(id) ?? "pending"] ??= []).push(id);
-    }
-
-    return sessions;
+    return { ...Object.groupBy(ids, (id) => outcomes.get(id) ?? "pending") };
   }
 
-  /** Discard only the waiting work covered by this stop, even when another task took longer to stop. */
-  private prepareArchive(task: Task, before?: StoppedWork) {
-    if (before && task.turn !== before.turn) return false;
-    if (!before || !task.queue.length) return archivable(task);
-    if (this.c.busy(task)) return false;
+  /**
+   * Returns why the task can't be archived. Discard only the waiting work
+   * covered by this stop, even when another task took longer to stop.
+   */
+  private prepareArchive(
+    task: Task,
+    before?: StoppedWork,
+  ): ArchiveSkipReason | undefined {
+    const blocker = archiveBlocker(task);
+    if (before && task.turn !== before.turn) return blocker ?? "changed";
 
-    if (task.queue.some((m) => before.waiting.get(m.id) !== m.message)) {
-      return false;
+    if (
+      !before ||
+      !task.queue.length ||
+      this.c.busy(task) ||
+      task.queue.some((m) => before.waiting.get(m.id) !== m.message)
+    ) {
+      return blocker;
     }
 
     const { store } = this.c;
@@ -184,7 +190,7 @@ export class TaskArchives {
 
     clearQueuedMessages(store, task);
 
-    return archivable(task);
+    return archiveBlocker(task);
   }
 }
 

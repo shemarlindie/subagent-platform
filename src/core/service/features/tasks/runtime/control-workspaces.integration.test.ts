@@ -8,6 +8,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 
 import { commitEmpty } from "../../../../../../tests/support/git.ts";
 import { testHost } from "../../../../../../tests/support/helpers.ts";
+import { callTool } from "../../../platform/server/tools.ts";
 import { Projects } from "../../projects/projects.ts";
 import { storageTask } from "../storage/store-test-harness.ts";
 import { Store } from "../storage/store.ts";
@@ -146,7 +147,16 @@ test("bulk archive checks ownership, skips pending work and separates tasks alre
   await archiveTasks(c, ["done"]);
 
   expect(
-    await archiveTasks(c, ["done", "failed", "running", "asking", "queued"]),
+    await callTool(
+      c,
+      "alice",
+      "set_tasks_archived",
+      {
+        task_ids: ["done", "failed", "running", "asking", "queued"],
+        archived: true,
+      },
+      testHost,
+    ),
   ).toMatchObject({
     task_ids: ["failed"],
     unchanged: ["done"],
