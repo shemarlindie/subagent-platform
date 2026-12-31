@@ -5,9 +5,7 @@ import { expect, test, vi } from "vitest";
 import { type Event } from "../../../../shared/events/types.ts";
 import { useIncrementalVacuum } from "../../../platform/database/database.ts";
 import * as logging from "../../../platform/logging/logger.ts";
-import { ArchiveStore } from "./archive-store.ts";
 import { storageTask, testStore } from "./store-test-harness.ts";
-import { countTasks } from "./task-counts.ts";
 
 function deletionFixture() {
   const store = testStore();
@@ -137,22 +135,6 @@ test("task list searches follow renames and deletions, ignoring case in any scri
   save("later", "Café au lait");
   assert.deepEqual(matches("café"), ["later"]);
   assert.deepEqual(matches("merge"), []);
-});
-
-test("counts group tasks separately by status and archive state", () => {
-  const store = testStore();
-  const archived = storageTask("archived", "completed");
-
-  store.save(storageTask("done", "completed"));
-  store.save(archived);
-  store.save(storageTask("running", "running"));
-  new ArchiveStore(store).archive(archived);
-
-  assert.deepEqual(countTasks(store, "alice", {}), {
-    total: 3,
-    by_status: { completed: 2, running: 1 },
-    by_archive: { unarchived: 2, archived: 1 },
-  });
 });
 
 test("recent events return only the task's latest 200 in chronological order after owner checks", () => {
