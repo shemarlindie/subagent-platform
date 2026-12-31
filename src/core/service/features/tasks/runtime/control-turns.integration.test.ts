@@ -249,16 +249,13 @@ test("a turn stopped by its budget resumes after a follow-up raises it", async (
   const t = await c.start(
     "alice",
     {
-      ...input(repo),
+      ...input(repo, "[fixture:cost usd=1]"),
       budget: { max_cost_usd: 1 },
     },
     testHost,
   );
 
   await until(() => store.get(t.id, "alice").status === "completed");
-  const spent = store.get(t.id, "alice");
-  spent.cost_usd = 1;
-  store.save(spent);
   await c.send("alice", t.id, "More", "user");
   await until(() => store.get(t.id, "alice").status === "failed");
   assert.equal(store.get(t.id, "alice").error, undefined);

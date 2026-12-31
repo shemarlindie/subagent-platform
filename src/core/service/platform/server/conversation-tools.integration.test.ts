@@ -525,11 +525,8 @@ test("delivery, sender and queue ownership follow the calling tool", async () =>
 test("chat and the panel change an idle task's cost limit without starting a turn", async () => {
   const provider = fixtureProvider();
   const { store, parent, user, start } = await setup(provider);
-  const t = await start("Review", { max_cost_usd: 5 });
+  const t = await start("[fixture:cost usd=5.5]", { max_cost_usd: 5 });
   await until(() => store.get(t.id, "alice").status === "completed");
-  const spent = store.get(t.id, "alice");
-  spent.cost_usd = 5.5;
-  store.save(spent);
 
   const change = (call: typeof user, max_cost_usd: number | null) =>
     call("update_budget", { task_id: t.id, budget: { max_cost_usd } });
