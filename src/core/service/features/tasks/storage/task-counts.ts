@@ -1,45 +1,39 @@
-import { count, sql } from "drizzle-orm";
+import { count } from "drizzle-orm";
 
-import type { Task } from "../../../../shared/tasks/model.ts";
-import { archived, tasks } from "./schema.ts";
+import { tasks } from "./schema.ts";
 import type { Store } from "./store.ts";
+import { nonZero } from "./task-list-rows.ts";
 import { taskFilters, type TaskFilters } from "./task-rows.ts";
 
-/** How many tasks match a list's filters. Groups without tasks are left out. */
-interface TaskCounts {
-  total: number;
-  by_status: Partial<Record<Task["status"], number>>;
-  by_archive: Partial<Record<"unarchived" | "archived", number>>;
-}
-
-/** Counts the tasks `store.list` would return, without reading them. */
-export function countTasks(
-  store: Store,
-  owner: string,
-  filters: TaskFilters,
-): TaskCounts {
-  const groups = store.reads.rows("task_counts", () =>
+/**
+ * Counts the tasks `store.list` would return, without loading them. Statuses
+ * and archive states without tasks are left out.
+ */
+export function countTasks(store: Store, owner: string, filters: TaskFilters) {
+  const statuses = store.reads.measure("task_counts", () =>
     store.database.orm
       .select({
-        status: sql<Task["status"]>`${tasks.status}`,
-        archived,
-        size: count(),
+        status: tasks.status,
+        total: count(),
+        archived: count(tasks.archived_at),
       })
       .from(tasks)
       .where(taskFilters(owner, filters))
-      .groupBy(tasks.status, archived)
+      .groupBy(tasks.status)
       .all(),
   );
 
-  const counts: TaskCounts = { total: 0, by_status: {}, by_archive: {} };
-  const { by_status, by_archive } = counts;
+  let total = 0;
+  let archived = 0;
 
-  for (const { status, archived, size } of groups) {
-    const archive = archived ? "archived" : "unarchived";
-    counts.total += size;
-    by_status[status] = (by_status[status] ?? 0) + size;
-    by_archive[archive] = (by_archive[archive] ?? 0) + size;
+  for (const group of statuses) {
+    total += group.total;
+    archived += group.archived;
   }
 
-  return counts;
+  return {
+    total,
+    by_status: Object.fromEntries(statuses.map((s) => [s.status, s.total])),
+    by_archive: nonZero({ unarchived: total - archived, archived }),
+  };
 }

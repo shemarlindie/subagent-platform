@@ -258,7 +258,7 @@ export function agentTools(context: ToolContext) {
           .enum(["summaries", "counts"])
           .optional()
           .describe(
-            "summaries (default) lists the tasks. counts returns only the scope it applied, the total, and how many tasks have each status and archive state. Groups without tasks are left out.",
+            "summaries (default) lists the tasks. counts returns only the scope it applied, the total and the number of tasks by status and archive state, without empty groups.",
           ),
       }),
       run: (a) => {
