@@ -5,7 +5,7 @@ import type { PreviewData } from "../panel/scenarios/live-preview.ts";
 import type { Timeline } from "../panel/scenarios/timeline.ts";
 
 export const PRODUCT_NAME = "Subagent Platform";
-export const STORY_REPOSITORY = "/demo/acme-api";
+export const STORY_REPOSITORY = "/demo/storefront";
 
 /** Where a task is, and how much of its reply has streamed, from 0 to 1. */
 export type Moment = { step: number; streamed?: number };

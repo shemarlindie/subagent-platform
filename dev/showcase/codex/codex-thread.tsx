@@ -10,7 +10,7 @@ type CodexThreadProps = {
   items: CodexItem[];
   /** Codex's status line while it works. */
   working?: string;
-  /** Codex has finished, so its status line leaves. */
+  /** The turn has finished, so its status line leaves. */
   done?: boolean;
   /** What the user has typed in the composer. */
   draft?: string;
@@ -24,7 +24,7 @@ export function CodexThread(props: CodexThreadProps) {
 
   return (
     <section className="codex-thread" aria-label="Codex">
-      <div className="codex-scroll">
+      <div className="showcase-scroll">
         <div className="codex-items showcase-thread">
           {items.map((item, i) => (
             <CodexThreadItem key={i} item={item} embed={embed} />

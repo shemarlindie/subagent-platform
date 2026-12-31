@@ -1,16 +1,18 @@
+import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { Frame } from "@playwright/test";
 
 import { MCP_SERVER } from "../../../src/hosts/claude-code/mod/panel-call.ts";
+import { STORY_REPOSITORY } from "../story.ts";
 
 const LAYOUT = `<section class="chat epitaxy-root">
-  <div class="chat-items showcase-thread"></div>
+  <div class="showcase-scroll"><div class="chat-items showcase-thread"></div></div>
   <div class="chat-slot"></div>
   <div class="chat-composer">
     <div class="chat-input"></div>
     <div class="chat-bar">
-      <span>Auto</span><span class="muted">acme-api</span>
+      <span>Auto</span><span class="muted">${basename(STORY_REPOSITORY)}</span>
       <span class="model">Opus 5.6 <span class="muted">Medium</span></span>
       <span class="chat-send">↑</span>
     </div>
@@ -64,6 +66,8 @@ export class Chat {
 
         return;
       }
+
+      document.querySelector(".chat-working.leaving")?.remove();
 
       document
         .querySelector(".chat-items")

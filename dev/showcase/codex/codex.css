@@ -34,11 +34,6 @@
   --codex-composer: rgb(255, 255, 255);
   --codex-border: rgba(0, 0, 0, 0.1);
 }
-.codex-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
 .codex-items,
 .codex-composer {
   width: min(720px, calc(100% - 64px));

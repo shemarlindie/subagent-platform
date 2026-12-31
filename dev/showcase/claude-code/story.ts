@@ -1,4 +1,4 @@
-// Codex reviews guest projects and explains what happens if an upload fails.
+// Codex reviews a free shipping message in the cart.
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
 import type { PlanStep } from "../../../src/core/shared/tasks/plan-contract.ts";
 import { taskBase } from "../../panel/scenarios/scenario-context.ts";
@@ -18,30 +18,24 @@ export const STEP = {
   checking: 2,
   finding: 3,
   followUp: 4,
-  advice: 5,
+  approval: 5,
 };
 
-export const QUESTION = "What happens if the upload fails?";
+const followUpMessage = "I updated the cart. Can you take another look?";
 
 const finding =
-  "signup.ts:42 deletes the local draft before the server confirms the upload.";
+  "A coupon drops the total from $55 to $45. The cart still says “Free shipping” but checkout charges for delivery.";
 
-const advice = [
-  "The project is lost. Clear the local copy only after the upload succeeds.",
-  "",
-  "```ts",
-  "await uploadProject(project);",
-  "clearLocalDraft(project.id);",
-  "```",
-].join("\n");
+const approval =
+  "At $45 the cart now says **$5 to go**. At $50 both screens show free shipping. **Looks good.**";
 
 // The pane adds the date to times from any other day.
 const startedAt = `${new Date().toISOString().slice(0, 10)}T09:00:00.000Z`;
 
 const steps = [
   "Read the diff",
-  "Follow the draft through signup",
-  "Check what happens if the upload fails",
+  "Trace the cart total",
+  "Compare the cart with checkout",
 ];
 
 /** Marks the current review step in progress and earlier steps complete. */
@@ -54,9 +48,9 @@ const planAt = (current: number): PlanStep[] =>
 
 export const storyTask: Task = {
   ...taskBase,
-  id: "showcase-guest-review",
-  title: "Review guest projects",
-  description: "Review the uncommitted guest signup changes.",
+  id: "showcase-cart-review",
+  title: "Review the cart changes",
+  description: "Please review my changes to the cart.",
   provider: "codex",
   session_id: "showcase-codex",
   model: "gpt-6.3-astra",
@@ -101,8 +95,8 @@ export function storyAt({ step, streamed = 1 }: Moment) {
 
   const second = step >= STEP.followUp;
   const turn = second ? 2 : 1;
-  const reply = second ? advice : finding;
-  const replying = step === STEP.finding || step === STEP.advice;
+  const reply = second ? approval : finding;
+  const replying = step === STEP.finding || step === STEP.approval;
   const done = replying && streamed === 1;
 
   function finish(text: string, turn: number, runtime: number) {
@@ -118,8 +112,8 @@ export function storyAt({ step, streamed = 1 }: Moment) {
   }
 
   if (second || done) finish(finding, 1, 24000);
-  if (second) followUp(t, QUESTION);
-  if (second && done) finish(advice, 2, 7000);
+  if (second) followUp(t, followUpMessage);
+  if (second && done) finish(approval, 2, 7000);
 
   const task: Task = {
     ...storyTask,

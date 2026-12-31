@@ -27,9 +27,10 @@ export type ShowcaseWindow = Window & {
 };
 
 const opening: Scene = {
-  items: 0,
+  items: 1,
+  working: "Updating checkout",
   panel: "loading",
-  moment: { step: STEP.idea },
+  moment: { step: STEP.review },
 };
 
 const theme: Theme =
@@ -63,7 +64,7 @@ export function CodexWindow() {
       <CodexThread
         items={chat.slice(0, items)}
         working={working}
-        done={items === chat.length}
+        done={chat[items]?.kind === "user"}
         draft={draft}
         embed={{
           panel,
