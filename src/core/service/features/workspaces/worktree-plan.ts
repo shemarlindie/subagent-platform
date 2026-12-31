@@ -8,8 +8,7 @@ import {
   missingCheckout,
   verifiedCommonDirectory,
 } from "./checkout.ts";
-import { git, gitPointer } from "./git.ts";
-import { branchTip } from "./workspace-deletion.ts";
+import { branchTip, git, gitPointer } from "./git.ts";
 
 export interface WorkspacePlan {
   workspace: string;

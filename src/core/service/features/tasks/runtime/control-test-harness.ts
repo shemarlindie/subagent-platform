@@ -13,7 +13,7 @@ import {
 import { copyCommittedRepository } from "../../../../../../tests/support/repository-test-harness.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import type { Provider, RunContext } from "../../providers/types.ts";
-import { branchTip } from "../../workspaces/workspace-deletion.ts";
+import { branchTip } from "../../workspaces/git.ts";
 import { Workspaces } from "../../workspaces/workspace.ts";
 import { Store } from "../storage/store.ts";
 import {
