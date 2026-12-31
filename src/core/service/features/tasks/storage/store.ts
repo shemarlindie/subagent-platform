@@ -42,9 +42,10 @@ import { clearEndedRequests } from "./pending-update-store.ts";
 import { publishListeners } from "./publish-listeners.ts";
 import { ReadMetrics } from "./read-metrics.ts";
 import { events, taskKey, tasks, taskTurns } from "./schema.ts";
-import { registerTaskSearch, taskListRows } from "./task-list-rows.ts";
+import { taskListRows } from "./task-list-rows.ts";
 import {
   listEntries,
+  newestFirst,
   readFields,
   readTasks,
   recordActivity,
@@ -53,9 +54,7 @@ import {
   taskFilters,
   type TaskFilters,
 } from "./task-rows.ts";
-
-// The order tasks were made in breaks ties, as in read completed pages.
-const newest = sql`${tasks.created_at} desc, ${tasks.key} desc`;
+import { registerTaskSearch } from "./task-search.ts";
 
 /**
  * Task and event persistence, and the bus that announces committed changes:
@@ -232,7 +231,7 @@ export class Store {
   /** Metadata for task lists. Panel rows also carry their read marks. */
   list(owner: string, filters: TaskFilters, withRead = false) {
     return this.reads.rows("task_list", () =>
-      listEntries(this.orm, owner, filters, newest, withRead),
+      listEntries(this.orm, owner, filters, withRead),
     );
   }
 
@@ -256,7 +255,7 @@ export class Store {
       repository === undefined
         ? undefined
         : inArray(tasks.repository, [repository].flat()),
-      newest,
+      newestFirst,
     );
   }
 
@@ -281,7 +280,7 @@ export class Store {
       archived: "exclude",
     });
 
-    return readTasks(this.orm, scope, newest, 1)[0];
+    return readTasks(this.orm, scope, newestFirst, 1)[0];
   }
 
   /** Every owner's tasks with one of `statuses`, oldest first. */

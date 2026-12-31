@@ -6,8 +6,8 @@ import { tasks } from "./schema.ts";
 import type { Store } from "./store.ts";
 
 /**
- * Which tasks the user archived, and when, on the task row. Archiving changes
- * only what the panel lists, so it never touches the task's own state.
+ * Which tasks the user archived, and when, on the task row. Archiving never
+ * touches the task's own state.
  */
 export class ArchiveStore {
   constructor(private store: Store) {}
