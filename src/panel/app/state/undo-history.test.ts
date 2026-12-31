@@ -322,6 +322,7 @@ test("a partial archive redo keeps its successful changes undoable", async () =>
     .spyOn(controller, "tool")
     .mockImplementation(async (_name, args) => ({
       task_ids: args?.task_ids,
+      unchanged: [],
       skipped: [],
     }));
 
@@ -330,6 +331,7 @@ test("a partial archive redo keeps its successful changes undoable", async () =>
 
   tool.mockResolvedValueOnce({
     task_ids: ["a"],
+    unchanged: [],
     skipped: [{ task_id: "b", reason: "busy" }],
   });
 

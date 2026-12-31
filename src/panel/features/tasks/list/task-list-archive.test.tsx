@@ -23,7 +23,7 @@ function setup(patch: Partial<Snapshot> = {}) {
 
   const tool = vi
     .spyOn(controller, "tool")
-    .mockResolvedValue({ task_ids: [], skipped: [] });
+    .mockResolvedValue({ task_ids: [], unchanged: [], skipped: [] });
 
   const open = vi.spyOn(controller, "open");
 

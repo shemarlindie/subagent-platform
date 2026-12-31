@@ -38,7 +38,7 @@ test("archive hides eligible tasks immediately and keeps only confirmed changes 
 
   const { archive, tool, archived, entries, snapshot } = setup(tasks, "b");
   const skipped = [{ task_id: "b", reason: "busy" }];
-  tool.mockResolvedValueOnce({ task_ids: ["a"], skipped });
+  tool.mockResolvedValueOnce({ task_ids: ["a"], unchanged: [], skipped });
 
   const saving = archive.setArchived(tasks, true);
   assert.deepEqual(archived(), ["a", "b", "old"]);
@@ -51,7 +51,9 @@ test("archive hides eligible tasks immediately and keeps only confirmed changes 
   const [entry] = entries;
   assert.ok(entry);
   assert.equal(entry.label, "Archived “Done”");
-  tool.mockResolvedValue({ task_ids: ["a"], skipped: [] });
+  // The chat restored it first.
+  tool.mockResolvedValueOnce({ task_ids: [], unchanged: ["a"], skipped: [] });
+  tool.mockResolvedValue({ task_ids: ["a"], unchanged: [], skipped: [] });
   await entry.undo();
   await entry.redo();
   assert.equal(snapshot().selected, "b");
@@ -75,6 +77,7 @@ test("only a confirmed archive closes the open task and Undo restores it after a
 
   tool.mockResolvedValueOnce({
     task_ids: [],
+    unchanged: [],
     skipped: [{ task_id: "open", reason: "busy" }],
   });
 
@@ -83,7 +86,7 @@ test("only a confirmed archive closes the open task and Undo restores it after a
   assert.ok(snapshot().actionFailure);
   assert.equal(snapshot().selected, open.id);
 
-  tool.mockResolvedValue({ task_ids: ["open"], skipped: [] });
+  tool.mockResolvedValue({ task_ids: ["open"], unchanged: [], skipped: [] });
   await archive.toggle(open);
   assert.equal(snapshot().selected, undefined);
   // Another request with the old row must see the change.
@@ -112,7 +115,7 @@ test("archive restores failed batches and keeps successful ones undoable", async
 
   const { archive, tool, archived, entries } = setup(tasks);
   tool.mockRejectedValue(error);
-  tool.mockResolvedValueOnce({ task_ids: ids, skipped: [] });
+  tool.mockResolvedValueOnce({ task_ids: ids, unchanged: [], skipped: [] });
 
   assert.deepEqual(await archive.setArchived(tasks, true), {
     task_ids: ids,
@@ -123,7 +126,7 @@ test("archive restores failed batches and keeps successful ones undoable", async
   assert.deepEqual(archived(), ids);
   const [entry] = entries;
   assert.ok(entry);
-  tool.mockResolvedValueOnce({ task_ids: ids, skipped: [] });
+  tool.mockResolvedValueOnce({ task_ids: ids, unchanged: [], skipped: [] });
   await entry.undo();
   assert.deepEqual(archived(), []);
 

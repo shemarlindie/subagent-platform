@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { access, readFile, unlink, writeFile } from "node:fs/promises";
+import { access, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { taskServer } from "./live-codex-servers.mjs";
@@ -78,8 +78,17 @@ async function sessionLifecycle({ client, service }, task) {
     });
 
     assert.deepEqual(changed.task_ids, task_ids);
-    assert.deepEqual(changed.sessions, { updated: task_ids });
-    await access(archived ? archivedPath : recorded);
+    assert.ok(!changed.sessions.failed && !changed.sessions.skipped);
+
+    await until(archived ? "native archive" : "native unarchive", () =>
+      stat(archived ? archivedPath : recorded).then(
+        (file) => file.isFile(),
+        (error) => {
+          if (error.code === "ENOENT") return false;
+          throw error;
+        },
+      ),
+    );
   }
 
   await deleteSession(service, task);

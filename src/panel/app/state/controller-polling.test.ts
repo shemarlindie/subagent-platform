@@ -539,7 +539,7 @@ test("archive and Undo change visibility once each and respect a project switch 
 
     const deliver = await holdList(controller, transport);
     transport.tasks = archive ? [other] : [done, other];
-    write.resolve({ task_ids: [done.id], skipped: [] });
+    write.resolve({ task_ids: [done.id], unchanged: [], skipped: [] });
     await change;
     await deliver();
   }

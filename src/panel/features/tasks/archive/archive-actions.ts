@@ -24,7 +24,9 @@ export interface ArchiveContext extends TaskBatchContext {
   select(id: string): Promise<void>;
 }
 
-type ArchiveOutcome = ArchiveResult & { failure?: TaskBatchFailure };
+type ArchiveOutcome = Pick<ArchiveResult, "task_ids" | "skipped"> & {
+  failure?: TaskBatchFailure;
+};
 
 const EMPTY: ArchiveOutcome = { task_ids: [], skipped: [] };
 
@@ -226,7 +228,13 @@ export class ArchiveActions {
 
     this.pending = undefined;
     this.context.invalidateListReads();
-    const task_ids = changed.flatMap((result) => result.task_ids);
+
+    // The chat can archive or restore a task before this list shows it.
+    const task_ids = changed.flatMap((result) => [
+      ...result.task_ids,
+      ...result.unchanged,
+    ]);
+
     const skipped = changed.flatMap((result) => result.skipped);
     const applied = new Set(task_ids);
 

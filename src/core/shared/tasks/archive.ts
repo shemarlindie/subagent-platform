@@ -1,4 +1,3 @@
-import type { Task } from "./model.ts";
 import { pendingWork } from "./pending-work.ts";
 
 /**
@@ -8,9 +7,13 @@ import { pendingWork } from "./pending-work.ts";
 export type ArchiveSkipReason =
   "busy" | "waiting_for_input" | "messages_waiting" | "changed";
 
-/** The tasks an archive or unarchive changed, and those it skipped. */
+/**
+ * The tasks an archive or unarchive changed, those already as requested and
+ * those it skipped.
+ */
 export type ArchiveResult = {
   task_ids: string[];
+  unchanged: string[];
   skipped: { task_id: string; reason: ArchiveSkipReason }[];
 };
 
@@ -19,7 +22,7 @@ export type ArchiveResult = {
  * the task stops that work first, which the user confirms in the panel.
  */
 export function archiveBlocker(
-  task: Pick<Task, "status" | "pending_input" | "queue" | "pending_steers">,
+  task: Parameters<typeof pendingWork>[0],
 ): ArchiveSkipReason | undefined {
   const pending = pendingWork(task);
 

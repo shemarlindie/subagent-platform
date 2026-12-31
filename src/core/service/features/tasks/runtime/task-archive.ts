@@ -27,8 +27,6 @@ type SessionOutcome = "updated" | "skipped" | "failed";
 
 /** What an archive or unarchive did to the tasks, their sessions and their files. */
 interface ArchiveReport extends ArchiveResult {
-  /** Tasks that were already archived or unarchived, as requested. */
-  unchanged: string[];
   /** Task IDs by what happened to the session the provider recorded. */
   sessions: Partial<Record<SessionOutcome | "pending", string[]>>;
   /** When cleanup starts for newly archived tasks, and the worktrees it checks. */
@@ -93,6 +91,7 @@ export class TaskArchives {
       sessions: {},
     };
 
+    const after = new Date(Date.now() + ARCHIVE_CLEANUP_DELAY_MS).toISOString();
     const worktrees: string[] = [];
 
     this.c.store.transaction(() => {
@@ -115,8 +114,7 @@ export class TaskArchives {
     });
 
     if (archived && result.task_ids.length) {
-      const after = new Date(Date.now() + ARCHIVE_CLEANUP_DELAY_MS);
-      result.cleanup = { after: after.toISOString(), worktrees };
+      result.cleanup = { after, worktrees };
     }
 
     // A repeated request retries sessions that failed to update.
@@ -135,6 +133,9 @@ export class TaskArchives {
     ids: string[],
     archived: boolean,
   ) {
+    const sessions: ArchiveReport["sessions"] = {};
+    if (!ids.length) return sessions;
+
     const outcomes = new Map<string, SessionOutcome>();
 
     // Apply an undo after the archive, even when both requests arrive together.
@@ -153,8 +154,6 @@ export class TaskArchives {
       this.last,
       delay(SESSION_WAIT_MS, undefined, { ref: false }),
     ]);
-
-    const sessions: ArchiveReport["sessions"] = {};
 
     for (const id of ids) {
       (sessions[outcomes.get(id) ?? "pending"] ??= []).push(id);
