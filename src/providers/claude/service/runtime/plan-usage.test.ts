@@ -37,9 +37,8 @@ test("plan usage lists each window as a fraction, preferring per-model rows", ()
     { id: "seven_day_fable", utilization: 0.07 },
   ]);
 
-  expect(
-    claudePlanUsage({ ...usage(42), rate_limits_available: false }),
-  ).toBeNull();
+  const none = { ...usage(0), rate_limits_available: false, rate_limits: null };
+  expect(claudePlanUsage(none)).toBeNull();
 });
 
 test("reads run one at a time, wait for the interval and keep only the same account's value on failure", async () => {
