@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { SendRejectedError } from "../../../../shared/tasks/conversation/send-errors.ts";
@@ -762,67 +762,46 @@ test("archiving with stop ends the turn and discards waiting messages, without r
   );
 });
 
-test("work that changes while other tasks stop keeps only its own task out of the archive", async () => {
+test("a message edit or new turn during an archive stop keeps its task out of the archive", async () => {
   const worker = new TestProvider();
   const release = Promise.withResolvers<void>();
-
-  const { c, repo, store } = await setup(worker, 4);
-  const idle = await c.start("alice", input(repo), testHost);
+  const { c, repo, store } = await setup(worker);
+  onTestFinished(() => release.resolve());
   const status = (id: string) => store.get(id, "alice").status;
+  const idle = await c.start("alice", input(repo), testHost);
   await until(() => status(idle.id) === "completed");
 
-  const run = vi.spyOn(worker, "run");
+  // Outlasts the interrupt, so the idle task can finish a turn meanwhile.
+  vi.spyOn(worker, "run").mockImplementationOnce(async () => {
+    await release.promise;
 
-  const hold = async () => {
-    run.mockImplementationOnce(async () => {
-      await release.promise;
+    return { reply: "Stopped" };
+  });
 
-      return { reply: "Stopped" };
-    });
+  const edited = await c.start("alice", input(repo), testHost);
+  await until(() => status(edited.id) === "running");
 
-    const task = await c.start("alice", input(repo), testHost);
-    await until(() => status(task.id) === "running");
+  const queued = await c.send("alice", edited.id, "Draft", "user", {
+    delivery: "queue",
+  });
 
-    return task;
-  };
+  const archiving = c.archives.set("alice", [edited.id, idle.id], true, true);
+  await c.editQueued("alice", edited.id, queued.message_id, "Final");
+  await c.send("alice", idle.id, "Continue", "user");
 
-  try {
-    const slow = await hold();
-    const edited = await hold();
-    const late = await hold();
+  await until(
+    () => store.get(idle.id, "alice").turn === 2 && !c.active.has(idle.id),
+  );
 
-    const queued = await c.send("alice", edited.id, "Draft", "user", {
-      delivery: "queue",
-    });
+  release.resolve();
 
-    const ids = [slow.id, edited.id, late.id, idle.id];
-    const archiving = c.archives.set("alice", ids, true, true);
-    await c.editQueued("alice", edited.id, queued.message_id, "Final");
-    await c.send("alice", late.id, "Later", "parent", { delivery: "queue" });
-    await c.send("alice", idle.id, "Continue", "user");
+  expect(await archiving).toMatchObject({
+    skipped: [
+      { task_id: edited.id, reason: "messages_waiting" },
+      { task_id: idle.id, reason: "changed" },
+    ],
+    stopped: [{ task_id: edited.id, status: "running", messages: [] }],
+  });
 
-    await until(
-      () => store.get(idle.id, "alice").turn === 2 && !c.active.has(idle.id),
-    );
-
-    release.resolve();
-
-    expect(await archiving).toMatchObject({
-      task_ids: [slow.id],
-      skipped: [
-        { task_id: edited.id, reason: "messages_waiting" },
-        { task_id: late.id, reason: "messages_waiting" },
-        { task_id: idle.id, reason: "changed" },
-      ],
-      stopped: [
-        { task_id: slow.id, status: "running", messages: [] },
-        { task_id: edited.id, status: "running", messages: [] },
-        { task_id: late.id, status: "running", messages: [] },
-      ],
-    });
-
-    assert.equal(store.get(edited.id, "alice").queue[0]?.message, "Final");
-  } finally {
-    release.resolve();
-  }
+  assert.equal(store.get(edited.id, "alice").queue[0]?.message, "Final");
 });

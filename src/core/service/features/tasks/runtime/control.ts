@@ -653,8 +653,7 @@ export class Control {
         .filter((t) => this.busy(t));
 
       if (busy.length) {
-        const [failure] = await this.stopTasks(busy);
-        if (failure) throw failure[1];
+        await this.stopTasks(busy);
         if (confirmation) await selection.preview(confirmation);
       }
 
@@ -892,17 +891,14 @@ export class Control {
     return t;
   }
 
-  /** Waits for every requested stop, keeping the queues. Returns the errors by task ID. */
+  /** Wait for every requested stop, even if one fails. Deletion keeps queues until cleanup succeeds. */
   async stopTasks(tasks: Task[]) {
-    const failed = new Map<string, unknown>();
-
-    await Promise.all(
-      tasks.map((task) =>
-        this.interruptTask(task).catch((e) => failed.set(task.id, e)),
-      ),
+    const stops = await Promise.allSettled(
+      tasks.map((task) => this.interruptTask(task)),
     );
 
-    return failed;
+    const failed = stops.find((stop) => stop.status === "rejected");
+    if (failed) throw failed.reason;
   }
 
   /**

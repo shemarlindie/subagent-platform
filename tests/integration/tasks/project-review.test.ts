@@ -766,56 +766,37 @@ test("a manual follow-up still needs confirmation under Parent agent and cancell
   expect(flow.worker.prompts[1]).toBe("New instruction");
 });
 
-test("archiving with stop reports cancelled approvals and leaves out a task whose approval was being answered", async () => {
+test("archiving with stop reports the message a cancelled approval drops, and stops nothing while an approval is being answered", async () => {
   const flow = await projectReview();
-  const { c, start } = flow;
-  const followUp = await flow.completedTask();
+  const { c } = flow;
+  const id = await flow.completedTask();
   await flow.updateApproval(null);
-  const sent = await c.send("alice", followUp, "Continue", "user");
-  const first = await start();
-  const answered = await start({ repository: await flow.anotherCheckout() });
-  const cancel = Promise.withResolvers<boolean>();
+  const sent = await c.send("alice", id, "Continue", "user");
 
-  vi.spyOn(c.taskData, "discard").mockImplementationOnce(() => cancel.promise);
+  const other = await flow.start({ repository: await flow.anotherCheckout() });
 
   const review = c.reviews
     .list("alice")
-    .find(({ tasks }) => tasks.some((task) => task.task_id === answered.id));
+    .find(({ tasks }) => tasks.some((task) => task.task_id === other.id));
 
-  // The approved start waits for a worker, so stopping it leaves its turn number as it was.
-  c.concurrency = 0;
   const answering = flow.answer(review);
+  const archive = (ids: string[]) => c.archives.set("alice", ids, true, true);
+  await expect(archive([id, other.id])).rejects.toThrow(/changed/);
+  await answering;
 
-  try {
-    const ids = [followUp, first.id, answered.id];
-    const archiving = c.archives.set("alice", ids, true, true);
-    await answering;
-    await c.interrupt("alice", answered.id);
-    cancel.resolve(true);
-    const result = await archiving;
-    const request = "Allow Claude project settings?";
+  // The rejected request stopped nothing, so this one still has it to report.
+  const { stopped } = await archive([id]);
 
-    // The follow-up's first turn had ended, and no turn had started for the other.
-    expect(result).toMatchObject({
-      task_ids: [followUp, first.id],
-      skipped: [{ task_id: answered.id, reason: "changed" }],
-    });
-
-    expect(result.stopped).toEqual([
-      {
-        task_id: followUp,
-        status: "waiting",
-        request,
-        messages: [
-          { message_id: sent.message_id, from: "user", message: "Continue" },
-        ],
-      },
-      { task_id: first.id, status: "waiting", request, messages: [] },
-    ]);
-  } finally {
-    cancel.resolve(true);
-    await answering;
-  }
+  expect(stopped).toEqual([
+    {
+      task_id: id,
+      status: "waiting",
+      request: "Allow Claude project settings?",
+      messages: [
+        { message_id: sent.message_id, from: "user", message: "Continue" },
+      ],
+    },
+  ]);
 });
 
 test("cold global discovery cannot block review or replace an approved checkout", async () => {

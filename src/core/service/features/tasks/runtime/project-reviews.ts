@@ -108,12 +108,18 @@ export class ProjectReviews {
     interruptQueued(this.c.store, task);
   }
 
+  /** Throws if an answer to any of the tasks' reviews is being applied. */
+  requireUnanswered(tasks: Task[]) {
+    if (tasks.some((task) => this.answering.has(task.id))) {
+      throw new Error(stale);
+    }
+  }
+
   async cancel(tasks: Task[]) {
+    this.requireUnanswered(tasks);
+
     this.c.store.transaction(() => {
-      for (const task of tasks) {
-        if (this.answering.has(task.id)) throw new Error(stale);
-        this.interrupt(task);
-      }
+      for (const task of tasks) this.interrupt(task);
     });
 
     await Promise.all(

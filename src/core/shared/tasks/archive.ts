@@ -1,8 +1,8 @@
 import { pendingWork } from "./pending-work.ts";
 
 /**
- * Why an archive left a task alone. `changed` means it finished a new turn, or
- * its stop failed, while an archive was stopping its work.
+ * Why an archive left a task alone. `changed` means it finished a new turn
+ * while an archive was stopping its work.
  */
 export type ArchiveSkipReason =
   "busy" | "waiting_for_input" | "messages_waiting" | "changed";

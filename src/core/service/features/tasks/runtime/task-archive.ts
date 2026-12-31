@@ -39,11 +39,11 @@ type RemovedMessage = Pick<TaskMessage, "message" | "from"> & {
   index?: number;
 };
 
-/** A task's work when the stop was requested, and what the stop ended unless it failed. */
+/** A task's work when the stop was requested, and what the stop ended. */
 type StopRequest = {
   turn: number;
   waiting: Map<string, string>;
-  stopped?: StoppedWork;
+  stopped: StoppedWork;
 };
 
 /** How long a result waits for provider sessions, which update one at a time. */
@@ -145,7 +145,7 @@ export class TaskArchives {
     );
 
     const stopped = [...stopping.values()]
-      .flatMap((request) => request.stopped ?? [])
+      .map((request) => request.stopped)
       .filter((work) => work.status || work.messages.length);
 
     return {
@@ -160,6 +160,8 @@ export class TaskArchives {
 
   /** Stops the tasks' work, keeping what each had so later changes can be told apart. */
   private async stopWork(tasks: Task[]) {
+    // Fail before stopping anything, since a cancelled review can't be undone.
+    this.c.reviews.requireUnanswered(tasks);
     const stopping = new Map<string, StopRequest>();
 
     for (const task of tasks) {
@@ -173,15 +175,7 @@ export class TaskArchives {
       });
     }
 
-    const failed = await this.c.stopTasks(
-      tasks.filter((task) => this.c.busy(task)),
-    );
-
-    // A failed stop keeps only its own task out of the archive.
-    for (const [id, error] of failed) {
-      logError("task.archive_stop_failed", error, { task_id: id });
-      delete stopping.get(id)?.stopped;
-    }
+    await this.c.stopTasks(tasks.filter((task) => this.c.busy(task)));
 
     return stopping;
   }
@@ -245,7 +239,7 @@ export class TaskArchives {
     if (!before) return blocker;
 
     const { turn, waiting, stopped } = before;
-    if (!stopped || task.turn !== turn) return blocker ?? "changed";
+    if (task.turn !== turn) return blocker ?? "changed";
 
     if (
       !task.queue.length ||
