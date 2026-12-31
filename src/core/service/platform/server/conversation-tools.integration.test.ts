@@ -442,7 +442,7 @@ test("list_tasks pages through a fixed order and refuses a cursor from other fil
 
     for (const args of [
       { cursor: next_cursor, unread: true },
-      { cursor: next_cursor?.slice(1) },
+      { cursor: `1${next_cursor}` },
     ]) {
       await expect(page({ mode, ...args })).rejects.toThrow(
         /cursor is invalid/,
