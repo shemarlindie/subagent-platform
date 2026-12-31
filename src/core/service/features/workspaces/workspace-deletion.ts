@@ -7,8 +7,13 @@ import type { RetainedWorktree } from "../../../shared/tasks/deletion-contract.t
 import type { Task } from "../../../shared/tasks/model.ts";
 import { entryAt } from "../../platform/filesystem/entry-at.ts";
 import { pathSymlinks } from "../../platform/filesystem/path-symlinks.ts";
-import { commonDirectory, gitWorktrees, missingCheckout } from "./checkout.ts";
-import { git, gitRepositoryRoot, gitWorkTreeRoot } from "./git.ts";
+import {
+  commonDirectory,
+  gitWorktrees,
+  missingCheckout,
+  ownCommonDirectory,
+} from "./checkout.ts";
+import { branchTip, git, gitRepositoryRoot } from "./git.ts";
 
 type WorkspaceDeletion = {
   version: string;
@@ -42,13 +47,13 @@ export async function workspaceDeletion(
     return keepUnverified(task, await missingCheckout(repository));
   }
 
-  if (!(await isCheckoutRoot(repository))) return keepUnverified(task, true);
+  const repositoryCommon = await ownCommonDirectory(repository);
+  if (!repositoryCommon) return keepUnverified(task, true);
 
   const expectedPath = resolve(task.workspace);
 
   const entry = await entryAt(task.workspace);
   const repositoryIdentity = await lstat(repository);
-  const repositoryCommon = await commonDirectory(repository);
   const commonIdentity = await lstat(repositoryCommon);
   let worktree: string | undefined;
 
@@ -145,15 +150,6 @@ async function ownedWorktree(
   return actual;
 }
 
-/** Git can discover another repository through a redirect or an enclosing checkout. */
-async function isCheckoutRoot(repository: string) {
-  return (
-    !(await missingCheckout(repository)) &&
-    (await realpath(repository)) === repository &&
-    (await gitWorkTreeRoot(repository)) === repository
-  );
-}
-
 /** Keep the recorded resources without changing Git. */
 function keepUnverified(task: Task, missing: boolean) {
   return keep({
@@ -165,19 +161,4 @@ function keepUnverified(task: Task, missing: boolean) {
 
 function keep(retained: RetainedWorktree) {
   return { retained, version: JSON.stringify(retained) };
-}
-
-export async function branchTip(repository: string, branch: string) {
-  return git(repository, [
-    "rev-parse",
-    "--verify",
-    "--quiet",
-    `refs/heads/${branch}`,
-  ]).then(
-    (value) => value.trim(),
-    (error: unknown) => {
-      if ((error as { code?: unknown }).code === 1) return undefined;
-      throw error;
-    },
-  );
 }

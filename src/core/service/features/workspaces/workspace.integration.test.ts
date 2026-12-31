@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
 import {
   access,
   chmod,
@@ -9,26 +10,38 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
-import { test } from "vitest";
+import { test, type TestContext } from "vitest";
 
 import { task } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
-import { git } from "./git.ts";
+import type { Task } from "../../../shared/tasks/model.ts";
+import { branchTip, git } from "./git.ts";
 import { Workspaces } from "./workspace.ts";
+
+const worktreeTask = (repository: string, id?: string): Task => ({
+  ...task(id),
+  repository,
+  workspace_strategy: "worktree",
+});
+
+async function setup(t: TestContext, files?: Record<string, string>) {
+  const dir = await realpath(await testDirectory(t, "workspaces-"));
+  const repository = join(dir, "repo");
+  await copyCommittedRepository(repository, files);
+  const workspaces = new Workspaces(join(dir, "trees"), [repository]);
+
+  return { dir, repository, workspaces };
+}
 
 testDirectoryLinks(
   "cleanup never takes a task branch from an enclosing or redirected repository",
   async (linkDirectory, t) => {
-    const dir = await realpath(await testDirectory(t, "worktree-owner-"));
-    const outer = join(dir, "outer");
-    await copyCommittedRepository(outer);
-    const workspaces = new Workspaces(join(dir, "trees"), []);
-    const saved = task("task_archived");
-    saved.workspace_strategy = "worktree";
+    const { dir, repository: outer, workspaces } = await setup(t);
+    const saved = worktreeTask(outer, "task_archived");
     saved.workspace = join(workspaces.root, "archived");
     saved.workspace_removed = true;
     saved.branch = "test/archived";
@@ -49,13 +62,8 @@ testDirectoryLinks(
 );
 
 test("cleanup keeps a moved worktree's registration and deletes only an unused branch", async (t) => {
-  const dir = await realpath(await testDirectory(t, "missing-worktree-"));
-  const repository = join(dir, "repo");
-  await copyCommittedRepository(repository);
-  const workspaces = new Workspaces(join(dir, "trees"), [repository]);
-  const saved = task();
-  saved.workspace_strategy = "worktree";
-  saved.repository = repository;
+  const { dir, repository, workspaces } = await setup(t);
+  const saved = worktreeTask(repository);
   const plan = await workspaces.plan(saved, "test/", () => false);
   await workspaces.materialize(saved, plan);
   const moved = join(dir, "moved");
@@ -120,22 +128,56 @@ test("git runs no hook or fsmonitor from repository config", async (t) => {
   await assert.rejects(access(marker));
 });
 
-test("inspecting creation and restoration pins the revision without running a Git filter", async (t) => {
-  const dir = await realpath(await testDirectory(t, "worktree-review-"));
-  const repository = join(dir, "repo");
-  const marker = join(dir, "marker");
+test("tasks started together add worktrees one at a time, and later checks ignore one still being written", async (t) => {
+  const { repository, workspaces } = await setup(t);
+  const plan = (saved: Task) => workspaces.plan(saved, "test/", () => false);
+  const first = worktreeTask(repository, "task_first");
+  const second = worktreeTask(repository, "task_second");
+  const plans = [await plan(first), await plan(second)] as const;
+  const existing: number[] = [];
+  const count = () => existing.push(readdirSync(workspaces.root).length);
 
-  await copyCommittedRepository(repository, {
+  await Promise.all([
+    workspaces.materialize(first, plans[0], count),
+    workspaces.materialize(second, plans[1], count),
+  ]);
+
+  assert.deepEqual(existing, [0, 1]);
+
+  // Git creates this file empty, then writes it.
+  const written = basename(plans[1].workspace);
+  await writeFile(join(repository, ".git/worktrees", written, "commondir"), "");
+  assert.equal((await plan(first)).workspace, first.workspace);
+});
+
+test("a failed checkout removes the new worktree and its branch", async (t) => {
+  const { repository, workspaces } = await setup(t, {
+    ".gitattributes": "one filter=broken\n",
+    one: "1",
+  });
+
+  await git(repository, ["config", "filter.broken.smudge", "false"]);
+  await git(repository, ["config", "filter.broken.required", "true"]);
+  const saved = worktreeTask(repository);
+  const plan = await workspaces.plan(saved, "test/", () => false);
+
+  await assert.rejects(workspaces.materialize(saved, plan), /broken/);
+  assert.deepEqual(readdirSync(workspaces.root), []);
+  assert.ok(plan.branch);
+  assert.equal(await branchTip(repository, plan.branch), undefined);
+});
+
+test("inspecting creation and restoration pins the revision without running a Git filter", async (t) => {
+  const { dir, repository, workspaces } = await setup(t, {
     ".gitattributes": "one filter=log\n",
     one: "1",
   });
 
+  const marker = join(dir, "marker");
+
   await git(repository, ["init", "--separate-git-dir", join(dir, "metadata")]);
 
-  const workspaces = new Workspaces(join(dir, "trees"), [repository]);
-  const candidate = task("task_1234567890");
-  candidate.repository = repository;
-  candidate.workspace_strategy = "worktree";
+  const candidate = worktreeTask(repository, "task_1234567890");
 
   const inspect = () => workspaces.plan(candidate, "test/", () => false);
 

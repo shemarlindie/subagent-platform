@@ -2,7 +2,7 @@ import { realpath, stat } from "node:fs/promises";
 import { dirname, join, normalize, resolve } from "node:path";
 
 import { isMissingPathError } from "../../platform/filesystem/entry-at.ts";
-import { git, gitPointer } from "./git.ts";
+import { git, gitPointer, gitWorkTreeRoot } from "./git.ts";
 
 /** Only a missing path qualifies for cleanup. Permission and Git errors don't. */
 export async function missingCheckout(repository: string) {
@@ -56,6 +56,19 @@ export async function commonDirectory(repository: string) {
   ).trim();
 
   return realpath(resolve(repository, common));
+}
+
+/**
+ * The common directory of a checkout's own repository. Undefined when Git would
+ * find another one through a redirect or an enclosing checkout, or none at all.
+ */
+export async function ownCommonDirectory(repository: string) {
+  const own =
+    !(await missingCheckout(repository)) &&
+    (await realpath(repository)) === repository &&
+    (await gitWorkTreeRoot(repository)) === repository;
+
+  return own ? commonDirectory(repository) : undefined;
 }
 
 /** Only an approved main checkout can pass its access to a linked checkout. */
@@ -115,7 +128,7 @@ export async function listedWorktrees(main: string) {
 
 export type LinkedCheckout = { project?: string; checkout_branch?: string };
 
-/** Display identity only. A failed probe leaves a task under its own folder. */
+/** Display identity only. A failed probe returns no fields. */
 export async function linkedCheckout(
   repository: string,
 ): Promise<LinkedCheckout> {

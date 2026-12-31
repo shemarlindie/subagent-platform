@@ -13,7 +13,7 @@ import {
 import { copyCommittedRepository } from "../../../../../../tests/support/repository-test-harness.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import type { Provider, RunContext } from "../../providers/types.ts";
-import { branchTip } from "../../workspaces/workspace-deletion.ts";
+import { branchTip } from "../../workspaces/git.ts";
 import { Workspaces } from "../../workspaces/workspace.ts";
 import { Store } from "../storage/store.ts";
 import {
@@ -58,8 +58,17 @@ export async function setup(
     concurrency,
   );
 
-  onTestFinished(async () => {
-    if (store.database.client.isOpen) await c.close();
+  onTestFinished(async ({ task }) => {
+    if (!store.database.client.isOpen) return;
+
+    // A wait for a status that never comes only reports a timeout.
+    if (task.result?.state === "fail") {
+      for (const { id, status, error, project_review } of store.all()) {
+        console.error(id, status, error ?? project_review?.error);
+      }
+    }
+
+    await c.close();
   });
 
   return { dir, repo, db, store, c };
