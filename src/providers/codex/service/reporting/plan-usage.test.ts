@@ -45,10 +45,7 @@ it("keeps distinct account buckets and distinguishes absent windows from zero us
 
 it("retries a first failure and keeps the last successful quota and time until recovery", async () => {
   vi.useFakeTimers({ now: 0 });
-
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
+  onTestFinished(() => void vi.useRealTimers());
 
   const reading = (usedPercent: number) => ({
     scope: "a",
@@ -60,7 +57,8 @@ it("retries a first failure and keeps the last successful quota and time until r
     .mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValueOnce(reading(0))
     .mockRejectedValueOnce(new Error("offline"))
-    .mockResolvedValueOnce(reading(25));
+    .mockResolvedValueOnce(reading(25))
+    .mockResolvedValueOnce({ scope: "a", limits: { rateLimits: {} } });
 
   const reader = new CodexPlanUsage(read);
   reader.followAccount("a");
@@ -76,6 +74,7 @@ it("retries a first failure and keeps the last successful quota and time until r
   const success = reader.current();
 
   expect(success).toMatchObject({
+    refresh_on_reset: true,
     read_at: 10_000,
     windows: [{ utilization: 0 }],
   });
@@ -99,4 +98,7 @@ it("retries a first failure and keeps the last successful quota and time until r
   });
 
   expect(reader.current()?.stale).toBeUndefined();
+
+  vi.advanceTimersByTime(10_000);
+  expect(await reader.refreshNow()).toBe("unavailable");
 });

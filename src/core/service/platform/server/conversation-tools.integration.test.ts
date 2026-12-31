@@ -679,18 +679,16 @@ test("the task list prefers measured quota and reports unavailable quota when no
 test("chat and the panel read each worker's plan limits with the meter off, even when one has none", async () => {
   const { c, parent, user } = await setup();
 
-  c.providers.set(
-    "claude",
-    metered({
-      refreshNow: async () => ({
-        stale: true,
-        windows: [
-          { id: "five_hour", label: "5h", utilization: 1.07, resetsAt: 3600 },
-        ],
-      }),
-    }),
-  );
+  const reading: PlanUsage = {
+    stale: true,
+    read_at: 0,
+    windows: [
+      { id: "five_hour", label: "5h", utilization: 1.07, resetsAt: 3600 },
+      { id: "seven_day", label: "7d", utilization: 0.42 },
+    ],
+  };
 
+  c.providers.set("claude", metered({ refreshNow: async () => reading }));
   c.providers.set("codex", metered({ refreshNow: async () => "signed_out" }));
 
   const codex = {
@@ -704,12 +702,14 @@ test("chat and the panel read each worker's plan limits with the meter off, even
       {
         provider: "claude",
         status: "stale",
+        read_at: new Date(0).toString(),
         limits: [
           {
             used_percent: 107,
             remaining_percent: 0,
             resets_at: new Date(3_600_000).toString(),
           },
+          { used_percent: 42, remaining_percent: 58 },
         ],
       },
       codex,

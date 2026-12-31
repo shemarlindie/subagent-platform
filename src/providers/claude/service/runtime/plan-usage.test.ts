@@ -43,11 +43,8 @@ test("plan usage lists each window as a fraction, preferring per-model rows", ()
 });
 
 test("reads run one at a time, wait for the interval and keep only the same account's value on failure", async () => {
-  vi.useFakeTimers();
-
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
+  vi.useFakeTimers({ now: 0 });
+  onTestFinished(() => void vi.useRealTimers());
 
   let account: AccountInfo = { email: "a@example.com" };
   const read = vi.fn(async () => usage(10));
@@ -105,9 +102,15 @@ test("reads run one at a time, wait for the interval and keep only the same acco
 
   expect(read).toHaveBeenCalledTimes(2);
 
-  read.mockRejectedValue(new Error("usage endpoint failed"));
+  // The limits apply, but the CLI couldn't fetch them.
+  read.mockResolvedValue({ ...usage(60), rate_limits: null });
   await vi.advanceTimersByTimeAsync(PLAN_USAGE_INTERVAL_MS);
-  expect(await reader.refreshNow()).toMatchObject({ stale: true });
+
+  expect(await reader.refreshNow()).toMatchObject({
+    stale: true,
+    read_at: PLAN_USAGE_INTERVAL_MS,
+  });
+
   expect(shown()).toBe(0.6);
 
   account = { email: "b@example.com" };

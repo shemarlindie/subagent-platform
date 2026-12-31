@@ -176,7 +176,9 @@ test("the plan usage meter shows the most-used window that has not reset", () =>
     /^Plan usage: 42% 5-hour window, resets \d/,
   );
 
-  expect(meter(usage(0.86, 0))?.dataset.warning).toBe("true");
+  // This account's reset doesn't promise a zero balance.
+  const kept = { ...usage(0.42, 0.86), refresh_on_reset: true } as const;
+  expect(meter(kept)?.dataset.warning).toBe("true");
 });
 
 test("the quota meter identifies a stale reading's last successful time", async () => {
