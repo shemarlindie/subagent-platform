@@ -9,12 +9,9 @@ import { budgetRaiseSchema } from "../../../../shared/tasks/model.ts";
 import { aboutInfo, openDataDirectory } from "../../service/about.ts";
 import { activeRuntime } from "../../wsl/windows-host.ts";
 import { activityTools } from "./activity-tools.ts";
-import {
-  sendMessage,
-  startTaskFromTool,
-  type agentTools,
-} from "./agent-tools.ts";
+import type { agentTools } from "./agent-tools.ts";
 import { taskId, tool, type ToolContext } from "./definition.ts";
+import { sendMessage } from "./message-tools.ts";
 import { panelTimingTool } from "./panel-timing-tool.ts";
 import { panelViewTools } from "./panel-view-tools.ts";
 import { pendingUpdateTools } from "./pending-update-tools.ts";
@@ -24,6 +21,7 @@ import { responseTool } from "./response.ts";
 import { runtimeTools } from "./runtime-tools.ts";
 import { settingsTransferTools } from "./settings-transfer-tools.ts";
 import { taskLifecycleTools } from "./task-lifecycle-tools.ts";
+import { startTaskFromTool } from "./task-tools.ts";
 
 /**
  * App-only tools, named with an `app_` prefix, including the host's own. The

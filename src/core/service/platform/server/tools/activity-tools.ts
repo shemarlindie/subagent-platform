@@ -1,7 +1,20 @@
 import { z } from "zod";
 
 import type { Control } from "../../../features/tasks/runtime/control.ts";
-import { taskId, tool } from "./definition.ts";
+import { taskCursor, taskId, tool, type ToolContext } from "./definition.ts";
+
+/** The agent's read of a task's execution log. */
+export function agentActivityTools({ c, owner }: ToolContext) {
+  return {
+    list_events: tool({
+      readOnly: true,
+      description:
+        "Read the full ordered execution log after an optional cursor: tool calls, worker messages and lifecycle events. For the conversation, use list_messages.",
+      schema: taskCursor,
+      run: (a) => c.store.events(a.task_id, owner, a.after),
+    }),
+  };
+}
 
 /** App-only reads for a task's Activity tab and Details. */
 export function activityTools(c: Control, owner: string) {
