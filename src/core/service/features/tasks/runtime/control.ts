@@ -529,18 +529,23 @@ export class Control {
     );
   }
 
-  /** Stop and delete the selected tasks. Session deletion needs a current preview. */
+  /**
+   * Stop and delete the selected tasks. Session deletion needs a current
+   * preview. With `archivedOnly`, delete nothing if any task isn't archived.
+   */
   async delete(
     owner: string,
     ids: string | string[],
     deleteAgentTask = false,
     confirmation?: string,
+    archivedOnly = false,
   ) {
     const selection = new DeletionSelection(
       this,
       owner,
       [ids].flat(),
       deleteAgentTask,
+      archivedOnly,
     );
 
     return this.discardSelection(selection, confirmation, () => ({
@@ -550,15 +555,16 @@ export class Control {
 
   async taskDeletionPreview(
     owner: string,
-    ids: string[],
+    scope: ProjectSelection | string[],
     includeSession: boolean,
-    project?: ProjectSelection,
+    archivedOnly = false,
   ) {
     return new DeletionSelection(
       this,
       owner,
-      project || ids,
+      scope,
       includeSession,
+      archivedOnly,
     ).preview();
   }
 
@@ -611,6 +617,7 @@ export class Control {
         owner,
         repository,
         !!options.delete_agent_task,
+        false,
         options.discard_changes,
       );
 

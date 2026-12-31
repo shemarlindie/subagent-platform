@@ -24,7 +24,7 @@ function DeleteTaskForm({ dialog }: { dialog: DeleteDialog }) {
   });
 
   const includeSession = useWatch({ control, name: "deleteAgentTask" });
-  const deletion = useTaskRemoval([task.id], includeSession);
+  const deletion = useTaskRemoval({ task_ids: [task.id] }, includeSession);
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();

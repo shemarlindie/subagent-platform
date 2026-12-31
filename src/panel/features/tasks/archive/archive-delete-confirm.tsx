@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { Button } from "../../../shared/components/button/button.tsx";
 import { TaskDeletionDetails } from "../controls/task-deletion-details.tsx";
@@ -8,6 +8,7 @@ type ArchiveDeleteConfirmProps = {
   taskIds: string[];
   pending: boolean;
   onCancel: () => void;
+  onReviewFailed: () => void;
   onConfirm: (remove: () => Promise<void>) => void;
 };
 
@@ -16,11 +17,22 @@ export function ArchiveDeleteConfirm({
   taskIds,
   pending,
   onCancel,
+  onReviewFailed,
   onConfirm,
 }: ArchiveDeleteConfirmProps) {
   const [deleteAgentTasks, setDeleteAgentTasks] = useState(false);
   const count = taskIds.length;
-  const deletion = useTaskRemoval(taskIds, deleteAgentTasks);
+
+  const deletion = useTaskRemoval(
+    { task_ids: taskIds, archived_only: true },
+    deleteAgentTasks,
+  );
+
+  const reviewFailed = useEffectEvent(onReviewFailed);
+
+  useEffect(() => {
+    if (deletion.error !== undefined) reviewFailed();
+  }, [deletion.error]);
 
   const what = count === 1 ? "this task" : `these ${count} tasks`;
 

@@ -134,9 +134,8 @@ test.each([false, true])(
 
     const idle = await c.taskDeletionPreview(
       "alice",
-      [],
-      includeSession,
       repository,
+      includeSession,
     );
 
     assert.ok(idle.confirmation);
@@ -171,7 +170,7 @@ test("project removal requires consent for the current worktree edits", async ()
   const { workspace } = store.get(task.id, "alice");
   assert.ok(workspace);
   const file = join(workspace, "draft.txt");
-  const review = () => c.taskDeletionPreview("alice", [], false, repository);
+  const review = () => c.taskDeletionPreview("alice", repository, false);
 
   const remove = (confirmation?: string, discard = true) =>
     c.removeProject("alice", repository, {
@@ -215,9 +214,11 @@ test.each(["task", "project"])(
     const native = vi.spyOn(provider, "deleteSession");
 
     const preview = (includeSession: boolean) =>
-      kind === "task"
-        ? c.taskDeletionPreview("alice", [task.id], includeSession)
-        : c.taskDeletionPreview("alice", [], includeSession, repository);
+      c.taskDeletionPreview(
+        "alice",
+        kind === "task" ? [task.id] : repository,
+        includeSession,
+      );
 
     const remove = (confirmation?: string) =>
       kind === "task"

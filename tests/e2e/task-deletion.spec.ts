@@ -285,14 +285,16 @@ test.describe("when the session location cannot be verified", () => {
     ).toHaveCount(0);
   });
 
-  test("bulk delete a project's archived tasks", async ({
+  test("bulk delete a project's archived tasks, except one restored elsewhere", async ({
     consolePage: page,
+    consoleService,
     repository,
   }) => {
     // Only the first task gets a worktree, so only it expands to resources.
     for (const [title, worktree] of [
       ["First archived task", true],
       ["Second archived task", false],
+      ["Restored task", false],
     ] as const) {
       await openAdvancedTask(page, title);
 
@@ -317,11 +319,26 @@ test.describe("when the session location cannot be verified", () => {
     const project = page.getByRole("listitem").filter({ hasText: repository });
     await project.getByRole("button", { name: /View archived tasks/ }).click();
     const archived = page.getByRole("list", { name: "Archived tasks" });
-    await expect(archived.getByRole("listitem")).toHaveCount(2);
+    await expect(archived.getByRole("listitem")).toHaveCount(3);
 
     // With nothing selected, the actions cover every archived task.
     await page.getByRole("button", { name: "Delete all", exact: true }).click();
     const confirm = page.getByRole("group", { name: "Confirm deletion" });
+    const remove = confirm.getByRole("button", { name: /^Delete/ });
+    await expect(remove).toBeEnabled();
+
+    // A task restored during the review stops the whole deletion.
+    const call = consoleTools(page, consoleService.origin);
+
+    const restored = await requiredAttribute(
+      archived.getByRole("listitem").filter({ hasText: "Restored task" }),
+      "data-task",
+    );
+
+    await call("set_tasks_archived", { task_ids: [restored], archived: false });
+
+    await remove.click();
+    await expect(archived.getByRole("listitem")).toHaveCount(2);
 
     await expect(
       confirm.getByRole("switch", { name: "Also delete the agent tasks" }),
@@ -381,7 +398,9 @@ test.describe("when the session location cannot be verified", () => {
     await expect(plainTask).toBeVisible();
     await expect(plainTask.getByRole("button")).toHaveCount(0);
 
-    await confirm.getByRole("button", { name: /^Delete/ }).click();
+    // The reason stays after the list and the review reload.
+    await expect(page.getByRole("alert")).toContainText("no longer archived");
+    await remove.click();
 
     const empty = page.getByText(
       "Tasks you archive in this project and its worktrees appear here.",
@@ -393,6 +412,7 @@ test.describe("when the session location cannot be verified", () => {
     await page.reload();
     await project.getByRole("button", { name: /View archived tasks/ }).click();
     await expect(empty).toBeVisible();
+    await call("get_task", { task_id: restored });
   });
 });
 

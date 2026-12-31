@@ -110,7 +110,12 @@ export function ProjectArchive({
 
   const remove = (deleteReviewed: () => Promise<void>) =>
     act(async () => {
-      await deleteReviewed();
+      try {
+        await deleteReviewed();
+      } catch (error) {
+        throw new TaskChangeError({ count: deleting.length, error });
+      }
+
       setDeleting([]);
       await controller.refresh();
     });
@@ -199,6 +204,8 @@ export function ProjectArchive({
                   taskIds={deleting}
                   pending={disabled}
                   onCancel={() => setDeleting([])}
+                  // A restored task fails the review, so list what's left.
+                  onReviewFailed={() => reload()}
                   onConfirm={remove}
                 />
               </Presence>
