@@ -332,12 +332,17 @@ export class ClaudePlanUsage implements PlanUsageReader {
     return this.outcome();
   }
 
-  /** Discards the previous account's value, even if reading the new one fails. */
+  /** Discards the previous account's value before reading the new one. */
   private followAccount(info: AccountInfo) {
     const account = JSON.stringify(info);
-    if (this.account !== account) this.lastReading = undefined;
+    const switched = this.account !== account;
     this.account = account;
     this.gap = isSignedOut(info) ? "signed_out" : "no_limits";
+
+    if (switched && this.value) {
+      this.value = this.lastReading = undefined;
+      for (const watcher of this.watchers) watcher();
+    }
   }
 
   private async read() {

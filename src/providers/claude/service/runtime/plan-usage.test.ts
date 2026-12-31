@@ -5,7 +5,7 @@ import type {
   SDKControlGetUsageResponse,
   SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { afterEach, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { readyClaudeCli } from "../../../../../tests/support/claude-cli.ts";
 import { context, reply } from "./claude-test-harness.ts";
@@ -129,6 +129,11 @@ test("reads run one at a time, wait for the interval and keep only the same acco
   } as unknown as SDKMessage);
 
   assert.equal(reader.current()?.windows[0]?.utilization, 0.9);
+
+  expect(await reader.refreshNow()).toMatchObject({
+    windows: [{ utilization: 0.6 }, {}, {}],
+  });
+
   fail = true;
   reader.refresh();
   await vi.advanceTimersByTimeAsync(PLAN_USAGE_INTERVAL_MS);
