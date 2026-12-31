@@ -293,7 +293,7 @@ test("a parent reads the worker's wrap-up on its reply and in the task list", as
 test("list_tasks counts the tasks in its scope by status and by archive state", async () => {
   const { store, parent, user } = await setup();
 
-  const chat = { conversation_id: "chat", repository: "/repo" };
+  const chat = { conversation_id: "chat" };
   const scope = { ...chat, archived: "include" };
   const done = testTask({ id: "done", status: "completed", ...chat });
 
@@ -305,7 +305,7 @@ test("list_tasks counts the tasks in its scope by status and by archive state", 
   await user("app_set_tasks_archived", { task_ids: ["old"], archived: true });
 
   assert.deepEqual(await parent("list_tasks", { mode: "counts", ...scope }), {
-    scope,
+    scope: { ...scope, repository: null },
     total: 3,
     by_status: { completed: 2, failed: 1 },
     by_archive: { unarchived: 2, archived: 1 },
@@ -333,7 +333,14 @@ test("list_tasks applies the same filters to every mode, and the ones the panel 
 
   save("linked", linked);
   save("private", { ...linked, owner: "bob" });
-  save("lost", { repository: "/gone", project: null, provider: "codex" });
+
+  save("lost", {
+    status: "running",
+    repository: "/gone",
+    project: null,
+    provider: "codex",
+  });
+
   vi.setSystemTime(day(2));
 
   const failed = save("failed", {
@@ -366,7 +373,7 @@ test("list_tasks applies the same filters to every mode, and the ones the panel 
     [{ search: "LOGIN" }, ["linked"]],
     [{ search: "Ü" }, ["linked"]],
     [{ search: "login fix" }, []],
-    [{ statuses: ["failed", "running"] }, ["failed"]],
+    [{ statuses: ["failed", "running"] }, ["failed", "lost"]],
     [{ provider: "codex" }, ["lost"]],
     [{ worker_profile: "reviewer" }, ["failed"]],
     [{ updated_since: "2026-01-01T16:00:00-08:00" }, ["failed"]],
@@ -433,8 +440,11 @@ test("list_tasks pages through a fixed order and refuses a cursor from other fil
 
     assert.equal(rest.next_cursor, undefined);
 
-    for (const cursor of [next_cursor, "x"]) {
-      await expect(page({ mode, cursor, unread: true })).rejects.toThrow(
+    for (const args of [
+      { cursor: next_cursor, unread: true },
+      { cursor: next_cursor?.slice(1) },
+    ]) {
+      await expect(page({ mode, ...args })).rejects.toThrow(
         /cursor is invalid/,
       );
     }

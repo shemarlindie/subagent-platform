@@ -15,24 +15,35 @@ import {
   type TaskFilters,
 } from "./task-rows.ts";
 
-/** The place a cursor continues from, once it is known to fit the filters. */
-function decodeCursor(cursor: string, filters: string) {
-  const [, made, key, created_at] =
-    /^([\w-]+)\.(\d+)\.(.+)$/.exec(cursor) ?? [];
+type Place = { created_at: string; key: number };
 
-  if (made !== filters || !created_at) {
+/** A cursor for the tasks after `place`. Its digest covers the place and the filters. */
+function encodeCursor(filters: TaskFilters, { created_at, key }: Place) {
+  const place = `${key}.${created_at}`;
+  const digest = hash("sha256", JSON.stringify([filters, place]), "base64url");
+
+  return `${place}.${digest}`;
+}
+
+/** The place a cursor continues from, once its digest fits the filters. */
+function decodeCursor(filters: TaskFilters, cursor: string): Place {
+  const [, key, created_at = ""] = /^(\d+)\.(.+)\.[\w-]+$/.exec(cursor) ?? [];
+
+  const place = { created_at, key: Number(key) };
+
+  if (encodeCursor(filters, place) !== cursor) {
     throw new Error(
       "The cursor is invalid or belongs to a read with other filters. Repeat the filters it came from, or start again without a cursor.",
     );
   }
 
-  return { created_at, key: Number(key) };
+  return place;
 }
 
 /**
  * The IDs of one page of the tasks matching `filters`, newest first, after the
  * page whose `next_cursor` is `cursor`. A task's place never changes, so pages
- * neither repeat nor skip tasks while others start, change or go.
+ * neither repeat nor skip tasks that keep matching.
  */
 export function taskPage(
   store: Store,
@@ -40,8 +51,8 @@ export function taskPage(
   filters: TaskFilters,
   { cursor, limit }: { cursor?: string; limit: number },
 ) {
-  const digest = hash("sha256", JSON.stringify(filters), "base64url");
-  const after = cursor === undefined ? undefined : decodeCursor(cursor, digest);
+  const after =
+    cursor === undefined ? undefined : decodeCursor(filters, cursor);
 
   // One more than the page shows whether another follows.
   const rows = store.reads.rows("task_page", () =>
@@ -66,7 +77,7 @@ export function taskPage(
     ids: page.map((row) => row.id),
     ...(last &&
       rows.length > limit && {
-        next_cursor: `${digest}.${last.key}.${last.created_at}`,
+        next_cursor: encodeCursor(filters, last),
       }),
   };
 }

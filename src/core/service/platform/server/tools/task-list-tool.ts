@@ -31,8 +31,10 @@ const listInput = taskListInput.extend({
   statuses: z.array(z.enum(statuses)).min(1).optional(),
   provider: z.string().min(1).optional(),
   worker_profile: z.enum(roles).optional(),
-  updated_since: time.optional().describe("ISO 8601 time with a UTC offset."),
-  updated_before: time.optional(),
+  updated_since: time
+    .optional()
+    .describe("At or after this ISO 8601 time with a UTC offset."),
+  updated_before: time.optional().describe("Before this time."),
   unread: z
     .boolean()
     .optional()
@@ -53,6 +55,7 @@ const listInput = taskListInput.extend({
     .describe(`Page size, ${PAGE_SIZE} by default. Pages summaries too.`),
   cursor: z
     .string()
+    .min(1)
     .optional()
     .describe("next_cursor from the previous page, with the same filters."),
 });
@@ -62,7 +65,7 @@ export const listTasksTool = ({ c, owner }: ToolContext) =>
   tool({
     readOnly: true,
     conversation: "chat",
-    description: `List, search or count your tasks, newest first. null conversation_id means all conversations, and omitting it can mean only the current chat. repository is one exact checkout. project is a main checkout with its linked worktrees, or ${MISSING_CHECKOUTS} for tasks whose main checkout is unknown. search finds one phrase, ignoring case, in titles, descriptions, worker profiles, IDs, checkout paths and launch branches. Find tasks with mode compact, which returns { scope, tasks, next_cursor } a page at a time, as does any call with limit or cursor. Each summary has the task's status, turn, the kind of any pending_input, error, queued message count, plan progress (done, total and the current step) and an excerpt of its latest reply. Every task stays open until it is archived, whatever its status. If the user asks for similar open tasks before starting work, show the matches and wait for their choice. Never resume a task on a title match alone. Read a task's full state with get_task and its conversation with list_messages.`,
+    description: `List, search or count your tasks, newest first. null conversation_id means all conversations, and omitting it can mean only the current chat. repository is one exact checkout. project is a main checkout with its linked worktrees, or ${MISSING_CHECKOUTS} for tasks whose main checkout is unknown. search finds one phrase, ignoring case, in titles, descriptions, worker profiles, IDs, checkout paths and launch branches. Find tasks with mode compact, which returns { scope, tasks, next_cursor } a page at a time, as do summaries with limit or cursor. Each summary has the task's status, turn, the kind of any pending_input, error, queued message count, plan progress (done, total and the current step) and an excerpt of its latest reply. Every task stays open until it is archived, whatever its status. If the user asks for similar open tasks before starting work, show the matches and wait for their choice. Never resume a task on a title match alone. Read a task's full state with get_task and its conversation with list_messages.`,
     schema: listInput,
     run: ({ mode, limit, cursor, ...a }) => {
       const filters: TaskFilters = {
@@ -78,7 +81,11 @@ export const listTasksTool = ({ c, owner }: ToolContext) =>
       };
 
       // The host can fill in the chat, so name what was read.
-      const scope = { ...a, conversation_id: filters.conversation ?? null };
+      const scope = {
+        ...a,
+        conversation_id: filters.conversation ?? null,
+        repository: filters.repository ?? null,
+      };
 
       if (mode === "counts") {
         return { scope, ...countTasks(c.store, owner, filters) };
@@ -94,7 +101,7 @@ export const listTasksTool = ({ c, owner }: ToolContext) =>
       if (mode !== "compact" && !limit && !cursor) return summaries(filters);
 
       const { ids, ...next } = taskPage(c.store, owner, filters, {
-        cursor: cursor || undefined,
+        cursor,
         limit: limit ?? PAGE_SIZE,
       });
 

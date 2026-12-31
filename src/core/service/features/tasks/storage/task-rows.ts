@@ -190,7 +190,7 @@ export function taskFilters(owner: string, filters: TaskFilters) {
     when(filters.pinned, (wanted) =>
       (wanted ? isNotNull : isNull)(tasks.pin_position),
     ),
-    when(filters.ids, (ids) => inArray(tasks.id, [...ids])),
+    when(filters.ids, (ids) => inArray(tasks.id, ids)),
   );
 
   return and(
@@ -336,14 +336,13 @@ export const readFields = {
 };
 
 /**
- * Fetch the task, latest reply, archive time, pin position and optional read
- * mark in one owner-scoped query.
+ * Fetch each task, latest reply, archive time, pin position and optional read
+ * mark in one owner-scoped query, newest first.
  */
 export function listEntries(
   orm: Database["orm"],
   owner: string,
   filters: TaskFilters,
-  order: SQL,
   withRead: boolean,
 ) {
   const where = taskFilters(owner, filters);
@@ -363,7 +362,7 @@ export function listEntries(
     .leftJoin(taskSessions, eq(taskSessions.task_key, tasks.key))
     .leftJoin(events, eq(events.id, newestEvent(orm, ["agent.reply"])))
     .where(where)
-    .orderBy(order)
+    .orderBy(newestFirst)
     .all()
     .map(({ task, reply, archivedAt, pinPosition, read }) => ({
       task: decodeTask(task, parts(task.id)),

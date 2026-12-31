@@ -231,7 +231,7 @@ export class Store {
   /** Metadata for task lists. Panel rows also carry their read marks. */
   list(owner: string, filters: TaskFilters, withRead = false) {
     return this.reads.rows("task_list", () =>
-      listEntries(this.orm, owner, filters, newestFirst, withRead),
+      listEntries(this.orm, owner, filters, withRead),
     );
   }
 
