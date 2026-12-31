@@ -207,10 +207,11 @@ export class ArchiveActions {
       [...rows.keys()],
       (batch) => {
         const call = () =>
-          this.context.tool<ArchiveResult>(
-            stop ? "app_stop_and_archive_tasks" : "set_tasks_archived",
-            stop ? { task_ids: batch } : { task_ids: batch, archived },
-          );
+          this.context.tool<ArchiveResult>("set_tasks_archived", {
+            task_ids: batch,
+            archived,
+            ...(stop && { stop }),
+          });
 
         if (!stop) return call();
 
