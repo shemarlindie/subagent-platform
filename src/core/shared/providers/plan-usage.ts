@@ -14,3 +14,7 @@ export interface PlanUsage {
   /** The latest refresh failed and the windows are from the previous reading. */
   stale?: true;
 }
+
+/** A window's used share as a whole percentage. */
+export const usedPercent = (window: ActivityRateLimitWindow) =>
+  Math.round(window.utilization * 100);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { fixtureProvider } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
 import { FixtureProvider } from "../../../../../dev/service/fixture-provider.ts";
@@ -602,6 +602,61 @@ test("the task list prefers measured quota and reports unavailable quota when no
   );
 
   expect(await home()).toEqual(measured);
+});
+
+test("chat and the panel read both workers' plan limits with the meter off, even when one fails", async () => {
+  const { c, parent, user } = await setup();
+
+  const account = (id: string, usage?: PlanUsage) => {
+    const refreshNow = vi.fn(async () => {});
+
+    c.providers.set(
+      id,
+      Object.assign(fixtureProvider(), {
+        id,
+        planUsage: { current: () => usage, refreshNow, watch() {} },
+      }),
+    );
+
+    return refreshNow;
+  };
+
+  const claude = account("claude", {
+    read_at: 0,
+    stale: true,
+    windows: [
+      { id: "five_hour", label: "5h", utilization: 0, resetsAt: 3600 },
+      { id: "seven_day", label: "7d", utilization: 1.07 },
+    ],
+  });
+
+  const codex = account("codex");
+  const both = await parent("get_usage", {});
+
+  expect(both).toMatchObject({
+    worker_accounts: [
+      {
+        provider: "claude",
+        status: "stale",
+        read_at: "1970-01-01T00:00:00.000Z",
+        limits: [
+          {
+            label: "5h",
+            used_percent: 0,
+            remaining_percent: 100,
+            resets_at: "1970-01-01T01:00:00.000Z",
+          },
+          { label: "7d", used_percent: 107, remaining_percent: 0 },
+        ],
+      },
+      { provider: "codex", status: "unavailable" },
+    ],
+  });
+
+  expect(await user("get_usage", {})).toEqual(both);
+  await parent("get_usage", { provider: "codex" });
+  expect(claude).toHaveBeenCalledTimes(2);
+  expect(codex).toHaveBeenCalledTimes(3);
 });
 
 test("a reply streams as a draft the panel and parent can read, and only the finished message is stored", async () => {

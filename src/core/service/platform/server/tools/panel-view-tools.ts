@@ -299,27 +299,6 @@ export function panelViewTools(
       schema: stageFileSchema,
       run: (a) => c.attachments.staged.stage(a.name, a.data),
     }),
-    app_refresh_plan_usage: tool({
-      readOnly: true,
-      description:
-        "User interface only: refreshes account usage at most once every 10 seconds. Refreshing stale or unavailable Codex quota during this interval waits for the next allowed read. The new value arrives with the next app_wait_for_updates view.",
-      schema: z.strictObject({ provider: z.string().optional() }),
-      run: async ({ provider }) => {
-        const settings = c.settings.shared(owner);
-
-        const workers = provider
-          ? [c.providers.get(provider)]
-          : [...c.providers.values()];
-
-        await Promise.all(
-          workers.map(async (worker) =>
-            worker?.planUsage?.refreshNow(settings),
-          ),
-        );
-
-        return {};
-      },
-    }),
     app_wait_for_updates: tool({
       readOnly: true,
       description: `User interface only: waits for something the panel should show. It returns the owner's current revision as soon as it differs from after, and with a draft target, as soon as that task's draft grows past after_length, becomes another message or clears; otherwise after wait_ms (at most ${MAX_UPDATE_WAIT_MS}). A wait with replaces ends the owner's wait whose wait_id it names at once, or that wait as soon as it arrives within 30 seconds. Without after, or with wait_ms 0, it returns at once, so it also reads a draft. A revision is boot:count, and the count only grows within a boot. With previews, it returns the conversation’s unarchived task previews and their hash when previews.hash is missing or the previews have changed since after. With view, it also returns view as of the returned revision, with built_at in epoch milliseconds and json_bytes, the UTF-8 size of its other fields as JSON. Its settings are the owner's panel settings, values.panel in get_settings. plan_usage, present when the plan_usage_meter panel setting is on and a provider reported its account usage, contains { provider, plan, windows: [{ id, label, utilization as a fraction, resetsAt in Unix seconds }], read_at when last read successfully in epoch milliseconds, stale when a refresh failed }. An empty windows list means quota is unavailable. Its projects are as list_projects returns them, and its list takes app_list_tasks arguments and returns that shape. chat { items, earlier, older, next_cursor } is a task's Chat after a cursor: its messages, an outcome row for each turn's end, and notes for a new session, a recreated worktree and compaction. Cursor 0 returns the latest page from the start of a turn, reaching back to an unread task's first unread item. With from, the panel's first item, a read returns only items from its turn on, and older adds the page before it as earlier. older in the result means earlier items remain. Messages carry their attachments. An item read again replaces the earlier one with its id. activity { events, dropped } holds a task's newest Activity events after a cursor, with a tally of the older events outside the window. pending { tasks } groups updates the parent chat hasn't seen by task, newest first. It includes replies, failures, budget stops and requests the parent can answer. It excludes archived tasks. wsl { distro, drives: [{ drive, path }] }, present when the service runs in WSL, says how its paths map to Windows. updating is true while a newer service waits for running turns to end before it takes over. The wait leaves view out when only the draft changed, and leaves out chat and activity for a task the owner doesn't have.`,

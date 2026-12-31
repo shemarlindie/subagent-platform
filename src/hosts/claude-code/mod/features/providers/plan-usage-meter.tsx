@@ -1,7 +1,9 @@
-import type { PlanUsage } from "../../../../../core/shared/providers/plan-usage.ts";
+import {
+  usedPercent,
+  type PlanUsage,
+} from "../../../../../core/shared/providers/plan-usage.ts";
 import {
   nextReset,
-  percent,
   planUsageMeter,
   quotaUnavailable,
 } from "../../../../../panel/features/providers/plan-usage.ts";
@@ -36,7 +38,7 @@ function refresh({ provider }: PlanUsage) {
   local.set(REFRESHING, true);
 
   return controller
-    .tool("app_refresh_plan_usage", { provider })
+    .tool("get_usage", { provider })
     .catch((error: unknown) => local.hold("usage-error", errorMessage(error)))
     .finally(() => local.set(REFRESHING, false));
 }
@@ -60,7 +62,7 @@ function UsageWindows({ meter }: { meter: Meter }) {
         <Level
           label={window.label}
           value={window.utilization}
-          valueText={[`${percent(window)}%`, reset(window)]
+          valueText={[`${usedPercent(window)}%`, reset(window)]
             .filter(Boolean)
             .join(", ")}
           warning={warn(window)}
@@ -83,7 +85,7 @@ export function PlanMeter({ onOpen }: { onOpen: () => unknown }) {
   const meter = planUsageMeter(planUsage, now, host);
 
   const figure = meter
-    ? [`${percent(meter.top)}% used`, meter.reset(meter.top)]
+    ? [`${usedPercent(meter.top)}% used`, meter.reset(meter.top)]
         .filter(Boolean)
         .join(" · ")
     : quotaUnavailable(planUsage);
@@ -143,7 +145,7 @@ export function PlanUsagePage({ onBack }: { onBack: () => unknown }) {
       )}
       {usage?.meter && (
         <Box flexDirection="column" gap="md">
-          <Help>{`Most used · ${usage.meter.top.label} · ${percent(usage.meter.top)}%`}</Help>
+          <Help>{`Most used · ${usage.meter.top.label} · ${usedPercent(usage.meter.top)}%`}</Help>
           <UsageWindows meter={usage.meter} />
           <Help>{readStatus(usage.meter)}</Help>
         </Box>
