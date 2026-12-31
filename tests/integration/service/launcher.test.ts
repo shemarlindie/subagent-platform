@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { subscribe, unsubscribe } from "node:diagnostics_channel";
+import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { writeFileSync } from "node:fs";
 import { access, readFile, writeFile } from "node:fs/promises";
@@ -97,37 +96,11 @@ function fake(t: TestContext, handler: RequestListener) {
 
 /**
  * Stops the service a test's launcher started in `dir`, even when the test fails.
- * Call it before connecting. A failed test first prints the logs that cleanup
- * deletes, and when each service this process spawned directly started and exited.
+ * A failed test prints the service's logs first, because cleanup deletes them.
  */
 function stopOnFinish(t: TestContext, dir: string) {
-  const launches: string[] = [];
-
-  const record = (event: string) =>
-    launches.push(`${new Date().toISOString()} ${event}`);
-
-  const onSpawn = (message: unknown) => {
-    const { process: child } = message as { process: ChildProcess };
-
-    child.once("spawn", () => {
-      if (!child.spawnargs.at(-1)?.endsWith("main.js")) return;
-      record(`service ${child.pid} started`);
-
-      child.once("exit", (code, signal) =>
-        record(`service ${child.pid} exited with ${code ?? signal}`),
-      );
-    });
-  };
-
-  subscribe("child_process", onSpawn);
-
   t.onTestFinished(async () => {
-    unsubscribe("child_process", onSpawn);
-
     if (t.task.result?.state === "fail") {
-      record("collecting logs");
-      console.error(launches.join("\n"));
-
       for (const name of ["service.log", "service.jsonl"]) {
         const log = await readFile(join(dir, name), "utf8").catch(String);
         console.error(`${name}:\n${log}`);
