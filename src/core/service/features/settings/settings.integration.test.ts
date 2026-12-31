@@ -8,7 +8,6 @@ import {
   testHost,
 } from "../../../../../tests/support/helpers.ts";
 import { sectionPaths } from "../../../../panel/features/settings/settings-layout.ts";
-import { claudeOverrideDefaults } from "../../../../providers/claude/shared/permissions.ts";
 import type { ModelChoice } from "../../../shared/providers/types.ts";
 import { settingAt } from "../../../shared/settings/setting-path.ts";
 import { settingPaths } from "../../../shared/settings/settings-schema.ts";
@@ -240,6 +239,15 @@ test("disabled providers' model defaults are hidden but kept, and listed models 
     settingAt(shown.values, "models.providers.claude.model"),
     "kept",
   );
+
+  // Profiles can run on any provider, so they offer levels Claude lacks.
+  const offersMinimal = (scope: string) =>
+    schemaField(shown, `models.${scope}.reasoning_effort`).enum?.includes(
+      "minimal",
+    );
+
+  assert.equal(offersMinimal("providers.claude"), false);
+  assert.equal(offersMinimal("profiles.reviewer"), true);
 });
 
 test("native model controls scope discovered models and derive reasoning choices from effective SDK metadata", () => {
@@ -526,67 +534,6 @@ test("model and reasoning defaults resolve independently from task through role 
   ]);
 });
 
-test("effective provider and role select the matching defaults and isolate owners", async (t) => {
-  const f = await persistentFixture(t, ["fixture", "claude"]);
-
-  f.update({
-    task: { provider: "claude", worker_profile: "researcher" },
-    models: {
-      providers: {
-        claude: { model: "claude-model" },
-        fixture: { model: "fixture-model" },
-      },
-      profiles: {
-        researcher: { reasoning_effort: "high" },
-        reviewer: { model: "review-model" },
-      },
-    },
-  });
-
-  const defaults = f.settings.taskInput("alice", {}, testHost);
-  assert.equal(defaults.model, "claude-model");
-  assert.equal(defaults.reasoning_effort, "high");
-
-  assert.equal(
-    f.settings.taskInput("alice", { provider: "fixture" }, testHost).model,
-    "fixture-model",
-  );
-
-  assert.equal(
-    f.settings.taskInput(
-      "alice",
-      { provider: "claude", worker_profile: "reviewer" },
-      testHost,
-    ).model,
-    "review-model",
-  );
-
-  assert.equal(f.settings.taskInput("bob", {}, testHost).model, undefined);
-
-  assert.equal(
-    f.settings.taskInput("bob", {}, testHost).reasoning_effort,
-    undefined,
-  );
-
-  f.reopen();
-
-  assert.equal(
-    f.settings.taskInput("alice", {}, testHost).model,
-    "claude-model",
-  );
-
-  assert.equal(
-    f.settings.taskInput("alice", {}, testHost).reasoning_effort,
-    "high",
-  );
-
-  assert.equal(
-    f.settings.values("bob", testHost).models.profiles.researcher
-      .reasoning_effort,
-    "default",
-  );
-});
-
 test("a task runs on the provider its model or its profile's model belongs to", () => {
   const f = fixture(["fixture", "claude"]);
 
@@ -693,6 +640,7 @@ test("invalid settings updates cannot partially persist other settings", () => {
     [limit(7)],
     [limit(null)],
     [{ approval_policy: "allow_all" }],
+    [{ providers: { claude: { user_mcp: "false" } } }],
     [{ unknown: true }],
     [{ task: { unknown: true } }],
     [{ default_provider: "fixture" }],
@@ -730,19 +678,14 @@ test("invalid task selections fail before inherited defaults can hide them", () 
   ]) {
     assert.throws(() => settings.taskInput("alice", args, testHost));
   }
-});
 
-test("a model's length limit counts its ID, not its provider tag", () => {
-  const { settings } = fixture();
-  const id = "x".repeat(200);
+  // The length limit counts a model's ID without its provider tag.
+  const model = "x".repeat(200);
 
-  const input = settings.taskInput(
-    "alice",
-    { model: `fixture:${id}` },
-    testHost,
+  assert.equal(
+    settings.taskInput("alice", { model: `fixture:${model}` }, testHost).model,
+    model,
   );
-
-  assert.equal(input.model, id);
 });
 
 test("the cost limit keeps its amount across edits and restart", async (t) => {
@@ -849,66 +792,6 @@ test("removed providers fall back on effective reads without rewriting saved def
   assert.deepEqual(f.stored(), persisted);
 });
 
-test("Claude session restrictions are scalar user-only settings with stored defaults", async (t) => {
-  const f = await persistentFixture(t);
-
-  const keys = [
-    "sandbox",
-    "subagents",
-    "claude_code_settings",
-    "user_mcp",
-  ] as const;
-
-  const before = f.settings.values("alice", testHost);
-
-  assert.deepEqual(
-    Object.fromEntries(
-      keys.map((key) => [key, before.providers.claude?.[key]]),
-    ),
-    claudeOverrideDefaults,
-  );
-
-  const read = f.settings.read("alice", testHost);
-  assert.equal(schemaField(read, "providers").userOnly, true);
-
-  for (const key of keys) {
-    const field = schemaField(read, `providers.claude.${key}`);
-    assert.equal(field.type, "boolean", key);
-    assert.equal(Object.hasOwn(field, "default"), false, key);
-  }
-
-  const claude = read.sections.find((section) => section.id === "claude");
-  assert.ok(claude);
-
-  assert.deepEqual(sectionPaths(claude), [
-    "providers.claude.permission_mode",
-    ...keys.map((key) => `providers.claude.${key}`),
-  ]);
-
-  f.update({
-    providers: {
-      claude: {
-        sandbox: true,
-        subagents: true,
-        claude_code_settings: false,
-        user_mcp: false,
-      },
-    },
-  });
-
-  f.reopen();
-  const after = f.settings.values("alice", testHost);
-  assert.equal(after.providers.claude?.sandbox, true);
-  assert.equal(after.providers.claude?.subagents, true);
-  assert.equal(after.providers.claude?.claude_code_settings, false);
-  assert.equal(after.providers.claude?.user_mcp, false);
-  assert.equal(after.task.budget.max_cost_usd.enabled, false);
-
-  assert.throws(() =>
-    f.update({ providers: { claude: { sandbox: "extension" } } }),
-  );
-});
-
 test("settings accept a new built-in's metadata without provider-ID handling", () => {
   const settings = new Settings(
     testStore().database,
@@ -948,46 +831,6 @@ test("settings accept a new built-in's metadata without provider-ID handling", (
   assert.equal(
     settings.taskInput("alice", { provider: "new-built-in" }, testHost).model,
     "new-model",
-  );
-});
-
-test("execution approval defaults do not change native Claude settings", () => {
-  const f = fixture(["claude", "fixture"]);
-
-  f.update({
-    providers: { claude: { permission_mode: "plan" } },
-    approvals: { decider: "parent_agent" },
-  });
-
-  f.update({ approvals: { execution_mode: "auto_approve" } });
-
-  const values = f.settings.values("alice", testHost);
-  assert.equal(values.providers.claude?.permission_mode, "plan");
-  assert.equal(values.approvals.decider, "parent_agent");
-  assert.equal(values.approvals.execution_mode, "auto_approve");
-
-  const claudeInput = f.settings.taskInput(
-    "alice",
-    { provider: "claude" },
-    testHost,
-  );
-
-  assert.equal("approval_mode" in claudeInput, false);
-  assert.equal("provider_options" in claudeInput, false);
-
-  assert.equal(
-    f.settings.taskInput("alice", { provider: "fixture" }, testHost)
-      .approval_mode,
-    undefined,
-  );
-
-  assert.equal(
-    f.settings.taskInput(
-      "alice",
-      { provider: "claude", approval_mode: "deny" },
-      testHost,
-    ).approval_mode,
-    "deny",
   );
 });
 

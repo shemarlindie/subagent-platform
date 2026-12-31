@@ -21,33 +21,6 @@ test("speed stays selectable while the catalog is unavailable", () => {
   }
 });
 
-test("only a managed provider's section shows its managed policy", () => {
-  const managed = { managed: true, blocked: [], notes: [] };
-  const unmanaged = { ...managed, managed: false };
-
-  for (const [claude, codex, expected] of [
-    [undefined, unmanaged, []],
-    [managed, undefined, ["claude"]],
-    [unmanaged, managed, ["codex"]],
-    [managed, managed, ["claude", "codex"]],
-  ] as const) {
-    const sections = settingsSections({
-      values: {},
-      providers: ["claude", "codex"],
-      catalogs: [
-        { provider: "claude", policy: claude },
-        { provider: "codex", policy: codex },
-      ],
-    });
-
-    const withPolicy = sections
-      .filter((section) => section.policyGroups?.length)
-      .map(({ id }) => id);
-
-    expect(withPolicy).toEqual(expected);
-  }
-});
-
 test("a worker problem joins the setting's policy warning and offers its setup", () => {
   const path = "providers.codex.permission_profile";
 

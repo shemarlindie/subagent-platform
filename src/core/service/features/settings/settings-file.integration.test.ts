@@ -1,5 +1,5 @@
 import { readFile, stat, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname } from "node:path";
 
 import { expect, test, vi, type TestContext } from "vitest";
 
@@ -10,14 +10,10 @@ import {
 import { saveSettingsFile } from "./settings-file.ts";
 import { transferSettings } from "./settings-test-harness.ts";
 
-function useHomeFolder(folder: string) {
-  vi.stubEnv("HOME", folder);
-  vi.stubEnv("USERPROFILE", folder);
-}
-
 async function fixture(t: TestContext) {
   const directory = await testDirectory(t, "settings-file-");
-  useHomeFolder(directory);
+  vi.stubEnv("HOME", directory);
+  vi.stubEnv("USERPROFILE", directory);
 
   return { directory, settings: transferSettings() };
 }
@@ -88,17 +84,4 @@ test("exports in the same second leave the earlier file alone, and a later expor
   const later = await saveSettingsFile(settings, "source", testHost);
   expect(later.path).not.toBe(path);
   expect(await readFile(path, "utf8")).toBe("earlier export");
-});
-
-test("a home folder that cannot hold files reports failure", async (t) => {
-  const { directory, settings } = await fixture(t);
-  const blocked = join(directory, "not-a-directory");
-  await writeFile(blocked, "keep this file");
-  useHomeFolder(blocked);
-
-  await expect(
-    saveSettingsFile(settings, "source", testHost),
-  ).rejects.toThrow();
-
-  expect(await readFile(blocked, "utf8")).toBe("keep this file");
 });

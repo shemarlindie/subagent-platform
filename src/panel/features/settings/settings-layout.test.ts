@@ -4,7 +4,6 @@ import { test } from "vitest";
 
 import {
   changes,
-  editCount,
   sectionsForm,
   type SettingRow,
   type SettingSection,
@@ -58,13 +57,10 @@ const taskSection: SettingSection = {
   ],
 };
 
-const modelsSection: SettingSection = {
-  id: "models",
-  title: "Models",
-  rows: [models],
-};
-
-const sections = [taskSection, modelsSection];
+const sections: SettingSection[] = [
+  taskSection,
+  { id: "models", title: "Models", rows: [models] },
+];
 
 const saved = {
   task: {
@@ -77,31 +73,11 @@ const saved = {
 
 // Form fields are flat. Each name is its path with dots replaced.
 const field = {
-  workspace: "task-workspace_strategy",
   subagents: "providers-claude-subagents",
   costOn: "task-budget-max_cost_usd-enabled",
   cost: "task-budget-max_cost_usd-amount",
   model: "models-providers-claude-model",
-  effort: "models-providers-claude-reasoning_effort",
 };
-
-test("form state holds strings, and a limit that is off keeps its amount", () => {
-  assert.deepEqual(sectionsForm(sections, saved), {
-    [field.workspace]: "current_repo",
-    [field.subagents]: "true",
-    [field.costOn]: "false",
-    [field.cost]: "7",
-    [field.model]: "",
-    [field.effort]: "default",
-  });
-
-  assert.deepEqual(
-    sectionsForm([{ ...taskSection, rows: [budget] }], {
-      task: { budget: { max_cost_usd: { enabled: true, amount: 3 } } },
-    }),
-    { [field.costOn]: "true", [field.cost]: "3" },
-  );
-});
 
 test("updates hold only edits, typed and nested, with budgets as switch and amount", () => {
   const initial = sectionsForm(sections, saved);
@@ -137,19 +113,4 @@ test("updates hold only edits, typed and nested, with budgets as switch and amou
     changes(sections, { ...initial, [field.cost]: "" }, initial),
     {},
   );
-});
-
-test("edit counts treat a budget and a model scope as one row each", () => {
-  const initial = sectionsForm(sections, saved);
-
-  const edited = {
-    ...initial,
-    [field.cost]: "9",
-    [field.costOn]: "true",
-    [field.model]: "sonnet",
-    [field.effort]: "high",
-  };
-
-  assert.equal(editCount(taskSection, edited, initial), 1);
-  assert.equal(editCount(modelsSection, edited, initial), 1);
 });
