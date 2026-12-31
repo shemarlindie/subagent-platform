@@ -721,7 +721,9 @@ test("archiving with stop ends the turn and discards waiting messages, without r
   await ready.promise;
   const steer = await c.send("alice", t.id, "Steer", "user");
 
-  await c.send("alice", t.id, "Later", "user", { delivery: "queue" });
+  const later = await c.send("alice", t.id, "Later", "user", {
+    delivery: "queue",
+  });
 
   const archive = (stop?: boolean) =>
     callTool(
@@ -739,15 +741,34 @@ test("archiving with stop ends the turn and discards waiting messages, without r
 
   assert.equal(store.get(t.id, "alice").status, "running");
 
-  await archive(true);
+  // The worker may already have the steer, so it has no place to go back to.
+  const { stopped } = await archive(true);
+
+  const removed = [
+    { message_id: steer.message_id, from: "user", message: "Steer" },
+    { message_id: later.message_id, index: 0, from: "user", message: "Later" },
+  ];
+
+  assert.deepEqual(stopped, [
+    { task_id: t.id, status: "running", turn: 1, messages: removed },
+  ]);
 
   const archived = store.find(t.id, "alice", "only");
   assert.equal(archived?.status, "interrupted");
   assert.deepEqual(archived.queue, []);
 
-  // Undo can't bring back the steer, which the worker may already have.
-  c.restoreQueued("alice", t.id, [{ message_id: steer.message_id, index: 0 }]);
-  assert.deepEqual(store.get(t.id, "alice").queue, []);
+  c.restoreQueued(
+    "alice",
+    t.id,
+    removed.map(({ message_id, index = 0 }) => ({ message_id, index })),
+  );
+
+  const restored = store.find(t.id, "alice", "exclude");
+
+  assert.deepEqual(
+    restored?.queue.map((m) => m.message),
+    ["Later"],
+  );
 });
 
 test("work that changes while other tasks stop keeps only its own task out of the archive", async () => {
@@ -798,6 +819,10 @@ test("work that changes while other tasks stop keeps only its own task out of th
       skipped: [
         { task_id: edited.id, reason: "messages_waiting" },
         { task_id: idle.id, reason: "changed" },
+      ],
+      stopped: [
+        { task_id: slow.id, status: "running", messages: [] },
+        { task_id: edited.id, status: "running", messages: [] },
       ],
     });
 

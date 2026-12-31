@@ -766,6 +766,56 @@ test("a manual follow-up still needs confirmation under Parent agent and cancell
   expect(flow.worker.prompts[1]).toBe("New instruction");
 });
 
+test("archiving with stop reports cancelled approvals and leaves out a task whose approval was being answered", async () => {
+  const flow = await projectReview();
+  const { c, start, get } = flow;
+  const followUp = await flow.completedTask();
+  await flow.updateApproval(null);
+  const sent = await c.send("alice", followUp, "Continue", "user");
+  const first = await start();
+  const answered = await start({ repository: await flow.anotherCheckout() });
+  const cancel = Promise.withResolvers<boolean>();
+
+  vi.spyOn(c.taskData, "discard").mockImplementationOnce(() => cancel.promise);
+
+  const review = c.reviews
+    .list("alice")
+    .find(({ tasks }) => tasks.some((task) => task.task_id === answered.id));
+
+  const answering = flow.answer(review);
+
+  try {
+    const ids = [followUp, first.id, answered.id];
+    const archiving = c.archives.set("alice", ids, true, true);
+    await answering;
+    await until(() => get(answered.id).status === "completed");
+    cancel.resolve(true);
+    const result = await archiving;
+    const request = "Allow Claude project settings?";
+
+    // The follow-up's first turn had ended, and no turn had started for the other.
+    expect(result).toMatchObject({
+      task_ids: [followUp, first.id],
+      skipped: [{ task_id: answered.id, reason: "changed" }],
+    });
+
+    expect(result.stopped).toEqual([
+      {
+        task_id: followUp,
+        status: "waiting",
+        request,
+        messages: [
+          { message_id: sent.message_id, from: "user", message: "Continue" },
+        ],
+      },
+      { task_id: first.id, status: "waiting", request, messages: [] },
+    ]);
+  } finally {
+    cancel.resolve(true);
+    await answering;
+  }
+});
+
 test("cold global discovery cannot block review or replace an approved checkout", async () => {
   const { c, worker, request, ask, submit, updateApproval, readiness, ui } =
     await manualReview();

@@ -1,11 +1,14 @@
 import { setTimeout as delay } from "node:timers/promises";
 
+import { reviewDecision } from "../../../../shared/projects/review-summary.ts";
 import {
   archiveBlocker,
   type ArchiveResult,
   type ArchiveSkipReason,
 } from "../../../../shared/tasks/archive.ts";
-import type { Task } from "../../../../shared/tasks/model.ts";
+import { replyExcerpt } from "../../../../shared/tasks/conversation/reply.ts";
+import type { Task, TaskMessage } from "../../../../shared/tasks/model.ts";
+import { requestText } from "../../../../shared/tasks/pending-work.ts";
 import { logError } from "../../../platform/logging/logger.ts";
 import { ArchiveStore } from "../storage/archive-store.ts";
 import {
@@ -18,7 +21,30 @@ import { clearQueuedMessages, commitQueue } from "./queue.ts";
 import { decideDelivery } from "./steer-delivery.ts";
 import { TaskChanges } from "./task-changes.ts";
 
-type StoppedWork = { turn: number; waiting: Map<string, string> };
+/** What a stop ended for one task, so the user can hear about it and restore the messages. */
+interface StoppedWork {
+  task_id: string;
+  /** The status before the stop, unless the task was idle. */
+  status?: Task["status"];
+  /** The stopped turn, if it had started. */
+  turn?: number;
+  /** The request the stop dismissed, as text. */
+  request?: string;
+  messages: RemovedMessage[];
+}
+
+/** `index` is the message's place in the queue. Without one, it can't be restored. */
+type RemovedMessage = Pick<TaskMessage, "message" | "from"> & {
+  message_id: string;
+  index?: number;
+};
+
+/** A task's work when the stop was requested, and what the stop ended unless it failed. */
+type StopRequest = {
+  turn: number;
+  waiting: Map<string, string>;
+  stopped?: StoppedWork;
+};
 
 /** How long a result waits for provider sessions, which update one at a time. */
 const SESSION_WAIT_MS = 2000;
@@ -31,7 +57,16 @@ interface ArchiveReport extends ArchiveResult {
   sessions: Partial<Record<SessionOutcome | "pending", string[]>>;
   /** When cleanup starts for newly archived tasks, and the worktrees it checks. */
   cleanup?: { after: string; worktrees: string[] };
+  /** What a stop ended, including for tasks that then stayed out of the archive. */
+  stopped?: StoppedWork[];
 }
+
+const removedMessage = (m: TaskMessage, index?: number): RemovedMessage => ({
+  message_id: m.id,
+  ...(index !== undefined && { index }),
+  from: m.from,
+  message: replyExcerpt(m.message, 200),
+});
 
 /** Commit local archive changes before updating provider sessions and cleaning up old archives. */
 export class TaskArchives {
@@ -71,7 +106,7 @@ export class TaskArchives {
     stop = false,
   ): Promise<ArchiveReport> {
     const selected = new Set(ids);
-    const stopping = new Map<string, StoppedWork>();
+    const stopping = new Map<string, StopRequest>();
 
     if (archived && stop) {
       const tasks = [...selected].map((id) => this.c.currentTask(owner, id));
@@ -83,10 +118,19 @@ export class TaskArchives {
         stopping.set(task.id, {
           turn: task.turn,
           waiting: new Map(messages.map((m) => [m.id, m.message])),
+          stopped: this.stoppedWork(task),
         });
       }
 
-      await this.c.stopTasks(tasks.filter((task) => this.c.busy(task)));
+      const failed = await this.c.stopTasks(
+        tasks.filter((task) => this.c.busy(task)),
+      );
+
+      // A failed stop keeps only its own task out of the archive.
+      for (const [id, error] of failed) {
+        logError("task.archive_stop_failed", error, { task_id: id });
+        delete stopping.get(id)?.stopped;
+      }
     }
 
     const result: ArchiveResult = { task_ids: [], unchanged: [], skipped: [] };
@@ -120,9 +164,35 @@ export class TaskArchives {
       archived,
     );
 
-    return archived && result.task_ids.length
-      ? { ...result, sessions, cleanup: { after, worktrees } }
-      : { ...result, sessions };
+    const stopped = [...stopping.values()]
+      .flatMap((request) => request.stopped ?? [])
+      .filter((work) => work.status || work.messages.length);
+
+    return {
+      ...result,
+      sessions,
+      ...(archived && result.task_ids.length
+        ? { cleanup: { after, worktrees } }
+        : {}),
+      ...(stopped.length ? { stopped } : {}),
+    };
+  }
+
+  /** What stopping the task ends. Its queue is added once it's cleared. */
+  private stoppedWork(task: Task): StoppedWork {
+    const { id, project_review: review, pending_input: pending } = task;
+
+    return {
+      task_id: id,
+      ...(this.c.busy(task) && { status: task.status }),
+      ...(this.c.active.has(id) && { turn: task.turn }),
+      ...(pending && { request: requestText(pending) }),
+      ...(review && { request: reviewDecision(review).title }),
+      // Cancelling a project review drops the message that was waiting for it.
+      messages: review
+        ? this.c.store.messages.unsent(id).map((m) => removedMessage(m))
+        : [],
+    };
   }
 
   /** Updates the tasks' provider sessions in order. Slow ones finish in the background. */
@@ -161,10 +231,13 @@ export class TaskArchives {
    */
   private prepareArchive(
     task: Task,
-    before?: StoppedWork,
+    before?: StopRequest,
   ): ArchiveSkipReason | undefined {
     const blocker = archiveBlocker(task);
-    if (before && task.turn !== before.turn) return blocker ?? "changed";
+
+    if (before && (!before.stopped || task.turn !== before.turn)) {
+      return blocker ?? "changed";
+    }
 
     if (
       !before ||
@@ -187,6 +260,14 @@ export class TaskArchives {
         }
       });
     }
+
+    before.stopped?.messages.push(
+      ...uncertain.map((m) => removedMessage(m)),
+      ...task.queue.map((m, index) =>
+        // A cancelled first start can't take its messages back.
+        removedMessage(m, task.project_cancelled ? undefined : index),
+      ),
+    );
 
     clearQueuedMessages(store, task);
 
