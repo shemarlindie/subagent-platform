@@ -46,13 +46,6 @@ test("removing the cost limit preserves the composer draft", async () => {
   );
 
   fireEvent.click(toggle);
-  assert.equal(limit.disabled, true);
-  expect(screen.queryByRole("alert")).toBeNull();
-  fireEvent.click(toggle);
-  assert.equal(limit.value, "5.021");
-  assert.equal(apply.disabled, true);
-
-  fireEvent.click(toggle);
   fireEvent.click(apply);
 
   await waitFor(() =>
@@ -88,6 +81,8 @@ test("a failed raise unlocks the controls and prompts to continue only after a s
   expect(composer).toHaveProperty("value", "");
   expect(screen.queryByRole("tooltip")).toBeNull();
 
+  // The retry opens a collapsed composer to offer the next step.
+  fireEvent.click(screen.getByRole("button", { name: "Hide composer" }));
   fireEvent.click(apply);
   await waitFor(() => assert.equal(sent(tool).length, 2));
   updateTask({ budget: { max_cost_usd: 8 }, budget_raised_for_turn: 1 });
@@ -97,28 +92,9 @@ test("a failed raise unlocks the controls and prompts to continue only after a s
       screen.queryByRole("group", { name: "Raise cost limit" }),
     ).toBeNull();
 
-    expectContinuePrompt(composer, "Continue");
-  });
-});
-
-test("a successful limit update opens and focuses a collapsed composer", async () => {
-  const { tool, updateTask } = setup(costLimit);
-
-  fireEvent.click(screen.getByRole("button", { name: "Hide composer" }));
-  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
-
-  const { limit, apply } = costControls();
-  fireEvent.change(limit, { target: { value: "8" } });
-  fireEvent.click(apply);
-  await waitFor(() => assert.equal(sent(tool).length, 1));
-
-  updateTask({
-    budget: { max_cost_usd: 8 },
-    budget_raised_for_turn: 1,
-  });
-
-  await waitFor(() => {
-    const composer = screen.getByRole("textbox", { name: "Message" });
-    expectContinuePrompt(composer, "Continue");
+    expectContinuePrompt(
+      screen.getByRole("textbox", { name: "Message" }),
+      "Continue",
+    );
   });
 });

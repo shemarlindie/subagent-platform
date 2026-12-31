@@ -2,7 +2,6 @@ import { changeCostLimit } from "../../../../shared/tasks/budget.ts";
 import { checkWaitingLimit } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import type { Task, TaskMessage } from "../../../../shared/tasks/model.ts";
 import type { Store } from "../storage/store.ts";
-import { validateBudgets } from "./budget.ts";
 import type { Control } from "./control.ts";
 import {
   holdSteer,
@@ -77,7 +76,6 @@ export async function acceptSend(
       t,
       () => {
         if (options.budget) budget = changeCostLimit(t, options.budget);
-        validateBudgets(c.providers.get(t.provider), t);
         write();
         c.archives.records.unarchive(t);
         save();
