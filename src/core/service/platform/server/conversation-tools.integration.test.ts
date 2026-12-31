@@ -700,6 +700,60 @@ test("chat and the panel read each worker's plan limits with the meter off, even
   });
 });
 
+test("get_usage splits days by time zone and counts missing figures", async () => {
+  const { store, parent, save } = await setup();
+  const task = save("task", { turn: 0 });
+
+  const start = (run_started_at?: string) =>
+    store.save(Object.assign(task, { turn: task.turn + 1, run_started_at }));
+
+  const end = (runtime_ms: number, cost_usd: number) =>
+    store.event(task, "task.turn_ended", {
+      turn: task.turn,
+      outcome: "completed",
+      runtime_ms,
+      cost_usd,
+    });
+
+  // 23:30 in New York.
+  start("2026-03-02T04:30:00.000Z");
+  end(60_000, 0.5);
+
+  // A restart lost this turn before its worker started.
+  start();
+
+  // A restart lost this turn's end.
+  start("2026-03-02T04:45:00.000Z");
+
+  // Zero runtime is a measurement, but zero cost is a missing one.
+  start("2026-03-02T06:00:00.000Z");
+  end(0, 0);
+
+  const { groups } = await parent<{ groups: unknown }>("get_usage", {
+    mode: "history",
+    group_by: "day",
+    time_zone: "America/New_York",
+  });
+
+  expect(groups).toEqual([
+    {
+      day: "2026-03-02",
+      tasks: 1,
+      turns: 1,
+      summed_runtime_ms: 0,
+      gaps: { turns_without_cost: 1 },
+    },
+    {
+      day: "2026-03-01",
+      tasks: 1,
+      turns: 2,
+      summed_runtime_ms: 60_000,
+      cost_usd: 0.5,
+      gaps: { turns_without_runtime: 1, turns_without_cost: 1 },
+    },
+  ]);
+});
+
 test("a reply streams as a draft the panel and parent can read, and only the finished message is stored", async () => {
   const finished = Promise.withResolvers<void>();
   const growDraft = Promise.withResolvers<void>();

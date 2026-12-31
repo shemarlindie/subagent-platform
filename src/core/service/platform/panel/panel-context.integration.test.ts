@@ -440,6 +440,7 @@ test("host correlation honors explicit values and isolates supported tools", () 
     "start_task",
     "app_start_task",
     "list_tasks",
+    "get_usage",
     "open_subagent_platform",
     "get_panel_context",
   ]) {
