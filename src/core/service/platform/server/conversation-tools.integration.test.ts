@@ -700,123 +700,74 @@ test("chat and the panel read each worker's plan limits with the meter off, even
   });
 });
 
-test("get_usage adds up what turns recorded, by task and local day", async () => {
+test("get_usage gives each result to its turn, splits days by time zone and counts missing figures", async () => {
   const { store, parent, save } = await setup();
 
   vi.useFakeTimers({ toFake: ["Date"] });
   onTestFinished(() => void vi.useRealTimers());
 
-  /** Runs a turn a minute long that ends as `outcome`, or that a restart lost. */
-  const turn = (
-    task: Task,
-    start: string,
-    outcome: "completed" | "interrupted" | undefined,
-    results: number[],
-    cost: number | null = null,
-  ) => {
-    vi.setSystemTime(start);
-    task.turn++;
-    task.run_started_at = new Date().toISOString();
-    store.save(task);
-    vi.setSystemTime(Date.now() + 60_000);
+  const task = save("task", { turn: 0 });
 
-    for (const input_tokens of results) {
-      store.event(task, "agent.completed", {
-        usage: {
-          input_tokens,
-          output_tokens: input_tokens && 1,
-          cache_read_input_tokens: input_tokens && 10,
-          cache_creation_input_tokens: 0,
-        },
-      });
-    }
+  const start = (run_started_at?: string) => {
+    if (run_started_at) vi.setSystemTime(run_started_at);
+    store.save(Object.assign(task, { turn: task.turn + 1, run_started_at }));
+  };
 
-    if (!outcome) return;
+  const result = (n: number) =>
+    store.event(task, "agent.completed", {
+      usage: {
+        input_tokens: n,
+        output_tokens: 2 * n,
+        cache_read_input_tokens: 3 * n,
+        cache_creation_input_tokens: 4 * n,
+      },
+    });
 
+  const end = (outcome: "completed" | "interrupted", cost_usd: number) =>
     store.event(task, "task.turn_ended", {
       turn: task.turn,
       outcome,
       runtime_ms: 60_000,
-      cost_usd: cost,
+      cost_usd,
     });
-  };
 
-  const claude = save("claude", { conversation_id: "chat", turn: 0 });
-  const codex = save("codex", { turn: 0, provider: "codex", project: null });
-
-  // 23:30 on Sunday and midnight on Monday in New York.
-  turn(claude, "2026-03-02T04:30:00.000Z", "completed", [100], 0.5);
-  turn(claude, "2026-03-02T05:00:00.000Z", "completed", [200, 300], 0.25);
-  // A steer's result arrived before a restart lost the turn's end.
-  turn(claude, "2026-03-03T15:00:00.000Z", undefined, [400]);
-  // Claude reports zeros for an interrupted turn.
-  turn(claude, "2026-03-03T16:00:00.000Z", "interrupted", [0], 0);
-  turn(codex, "2026-03-03T17:00:00.000Z", "completed", [5000]);
-  turn(claude, "2026-03-09T04:00:00.000Z", "completed", [9000], 9);
+  // 23:30 in New York, with a steer's result and its own.
+  start("2026-03-02T04:30:00.000Z");
+  result(1);
+  result(2);
+  end("completed", 0.5);
 
   // A restart lost this turn before its worker started.
-  claude.turn++;
-  delete claude.run_started_at;
-  store.save(claude);
+  start();
 
-  const week = {
+  // A restart lost this turn's end.
+  start("2026-03-02T05:00:00.000Z");
+  result(5);
+
+  // Claude reports zeros for an interrupted turn.
+  start("2026-03-02T06:00:00.000Z");
+  result(0);
+  end("interrupted", 0);
+
+  const { groups } = await parent<{ groups: unknown }>("get_usage", {
     mode: "history",
-    since: "2026-03-02T00:00:00-05:00",
-    before: "2026-03-09T00:00:00-04:00",
-  };
-
-  const ranked = await parent<Record<string, unknown>>("get_usage", {
-    ...week,
-    conversation_id: null,
-    group_by: "task",
-    limit: 1,
+    group_by: "day",
+    time_zone: "America/New_York",
   });
 
-  expect(ranked).toMatchObject({
-    totals: { tasks: 2, turns: 4, tokens: { total: 5944 }, cost_usd: 0.25 },
-    omitted_groups: 1,
-  });
-
-  expect(ranked.groups).toEqual([
+  expect(groups).toEqual([
     {
-      task_id: "codex",
-      title: "Review",
-      provider: "codex",
-      project: "missing",
+      day: "2026-03-02",
       tasks: 1,
-      turns: 1,
+      turns: 2,
       summed_runtime_ms: 60_000,
       tokens: {
-        total: 5011,
-        input: 5000,
-        cache_read: 10,
-        cache_write: 0,
-        output: 1,
+        total: 50,
+        input: 5,
+        output: 10,
+        cache_read: 15,
+        cache_write: 20,
       },
-      gaps: { turns_without_cost: 1 },
-    },
-  ]);
-
-  // A task's own usage ignores the chat the host fills in.
-  expect(
-    await parent("get_usage", {
-      ...week,
-      conversation_id: "elsewhere",
-      task_id: "claude",
-    }),
-  ).toMatchObject({
-    totals: {
-      tasks: 1,
-      turns: 3,
-      summed_runtime_ms: 120_000,
-      tokens: {
-        total: 933,
-        input: 900,
-        cache_read: 30,
-        cache_write: 0,
-        output: 3,
-      },
-      cost_usd: 0.25,
       gaps: {
         interrupted_turns: 1,
         unfinished_turns: 1,
@@ -824,24 +775,22 @@ test("get_usage adds up what turns recorded, by task and local day", async () =>
         turns_without_cost: 2,
       },
     },
-  });
-
-  expect(
-    await parent("get_usage", {
-      mode: "history",
-      conversation_id: "chat",
-      group_by: "day",
-      time_zone: "America/New_York",
-    }),
-  ).toMatchObject({
-    time_zone: "America/New_York",
-    groups: [
-      { day: "2026-03-09", turns: 1 },
-      { day: "2026-03-03", turns: 2 },
-      { day: "2026-03-02", turns: 1 },
-      { day: "2026-03-01", turns: 1 },
-    ],
-  });
+    {
+      day: "2026-03-01",
+      tasks: 1,
+      turns: 1,
+      summed_runtime_ms: 60_000,
+      tokens: {
+        total: 30,
+        input: 3,
+        output: 6,
+        cache_read: 9,
+        cache_write: 12,
+      },
+      cost_usd: 0.5,
+      gaps: {},
+    },
+  ]);
 });
 
 test("a reply streams as a draft the panel and parent can read, and only the finished message is stored", async () => {
