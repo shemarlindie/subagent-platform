@@ -768,7 +768,7 @@ test("a manual follow-up still needs confirmation under Parent agent and cancell
 
 test("archiving with stop reports cancelled approvals and leaves out a task whose approval was being answered", async () => {
   const flow = await projectReview();
-  const { c, start, get } = flow;
+  const { c, start } = flow;
   const followUp = await flow.completedTask();
   await flow.updateApproval(null);
   const sent = await c.send("alice", followUp, "Continue", "user");
@@ -782,13 +782,15 @@ test("archiving with stop reports cancelled approvals and leaves out a task whos
     .list("alice")
     .find(({ tasks }) => tasks.some((task) => task.task_id === answered.id));
 
+  // The approved start waits for a worker, so stopping it leaves its turn number as it was.
+  c.concurrency = 0;
   const answering = flow.answer(review);
 
   try {
     const ids = [followUp, first.id, answered.id];
     const archiving = c.archives.set("alice", ids, true, true);
     await answering;
-    await until(() => get(answered.id).status === "completed");
+    await c.interrupt("alice", answered.id);
     cancel.resolve(true);
     const result = await archiving;
     const request = "Allow Claude project settings?";

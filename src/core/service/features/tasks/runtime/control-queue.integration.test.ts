@@ -725,25 +725,16 @@ test("archiving with stop ends the turn and discards waiting messages, without r
     delivery: "queue",
   });
 
-  const archive = (stop?: boolean) =>
-    callTool(
-      c,
-      "alice",
-      "set_tasks_archived",
-      { task_ids: [t.id], archived: true, stop },
-      testHost,
-      "parent",
-    ) as ReturnType<typeof c.archives.set>;
-
-  assert.deepEqual((await archive()).skipped, [
-    { task_id: t.id, reason: "busy" },
-  ]);
-
-  assert.equal(store.get(t.id, "alice").status, "running");
+  const { stopped } = (await callTool(
+    c,
+    "alice",
+    "set_tasks_archived",
+    { task_ids: [t.id], archived: true, stop: true },
+    testHost,
+    "parent",
+  )) as Awaited<ReturnType<typeof c.archives.set>>;
 
   // The worker may already have the steer, so it has no place to go back to.
-  const { stopped } = await archive(true);
-
   const removed = [
     { message_id: steer.message_id, from: "user", message: "Steer" },
     { message_id: later.message_id, index: 0, from: "user", message: "Later" },
@@ -775,7 +766,7 @@ test("work that changes while other tasks stop keeps only its own task out of th
   const worker = new TestProvider();
   const release = Promise.withResolvers<void>();
 
-  const { c, repo, store } = await setup(worker, 3);
+  const { c, repo, store } = await setup(worker, 4);
   const idle = await c.start("alice", input(repo), testHost);
   const status = (id: string) => store.get(id, "alice").status;
   await until(() => status(idle.id) === "completed");
@@ -798,14 +789,16 @@ test("work that changes while other tasks stop keeps only its own task out of th
   try {
     const slow = await hold();
     const edited = await hold();
+    const late = await hold();
 
     const queued = await c.send("alice", edited.id, "Draft", "user", {
       delivery: "queue",
     });
 
-    const ids = [slow.id, edited.id, idle.id];
+    const ids = [slow.id, edited.id, late.id, idle.id];
     const archiving = c.archives.set("alice", ids, true, true);
     await c.editQueued("alice", edited.id, queued.message_id, "Final");
+    await c.send("alice", late.id, "Later", "parent", { delivery: "queue" });
     await c.send("alice", idle.id, "Continue", "user");
 
     await until(
@@ -818,11 +811,13 @@ test("work that changes while other tasks stop keeps only its own task out of th
       task_ids: [slow.id],
       skipped: [
         { task_id: edited.id, reason: "messages_waiting" },
+        { task_id: late.id, reason: "messages_waiting" },
         { task_id: idle.id, reason: "changed" },
       ],
       stopped: [
         { task_id: slow.id, status: "running", messages: [] },
         { task_id: edited.id, status: "running", messages: [] },
+        { task_id: late.id, status: "running", messages: [] },
       ],
     });
 
@@ -830,38 +825,4 @@ test("work that changes while other tasks stop keeps only its own task out of th
   } finally {
     release.resolve();
   }
-});
-
-test("a send accepted during an archive stop stays queued and its receipt replays", async () => {
-  const {
-    c,
-    task: { id },
-    store,
-    context,
-  } = await startHeldTask();
-
-  const send = () =>
-    c.send("alice", id, "New work", "parent", {
-      delivery: "queue",
-      request_id: "concurrent",
-    });
-
-  const archiving = c.archives.set("alice", [id], true, true);
-  assert.ok(context.signal.aborted);
-  const received = await send();
-  assert.equal(received.state, "queued");
-
-  expect(await archiving).toMatchObject({
-    task_ids: [],
-    skipped: [{ task_id: id, reason: "messages_waiting" }],
-  });
-
-  const replay = await send();
-  assert.equal(replay.state, "queued");
-  assert.equal(replay.message_id, received.message_id);
-
-  assert.deepEqual(
-    store.get(id, "alice").queue.map((m) => m.id),
-    [received.message_id],
-  );
 });

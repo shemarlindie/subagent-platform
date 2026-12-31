@@ -61,9 +61,8 @@ interface ArchiveReport extends ArchiveResult {
   stopped?: StoppedWork[];
 }
 
-const removedMessage = (m: TaskMessage, index?: number): RemovedMessage => ({
+const removedMessage = (m: TaskMessage): RemovedMessage => ({
   message_id: m.id,
-  ...(index !== undefined && { index }),
   from: m.from,
   message: replyExcerpt(m.message, 200),
 });
@@ -106,32 +105,13 @@ export class TaskArchives {
     stop = false,
   ): Promise<ArchiveReport> {
     const selected = new Set(ids);
-    const stopping = new Map<string, StopRequest>();
 
-    if (archived && stop) {
-      const tasks = [...selected].map((id) => this.c.currentTask(owner, id));
-
-      for (const task of tasks) {
-        // A stop returns steers the worker hasn't taken to the queue.
-        const messages = [...task.queue, ...task.pending_steers];
-
-        stopping.set(task.id, {
-          turn: task.turn,
-          waiting: new Map(messages.map((m) => [m.id, m.message])),
-          stopped: this.stoppedWork(task),
-        });
-      }
-
-      const failed = await this.c.stopTasks(
-        tasks.filter((task) => this.c.busy(task)),
-      );
-
-      // A failed stop keeps only its own task out of the archive.
-      for (const [id, error] of failed) {
-        logError("task.archive_stop_failed", error, { task_id: id });
-        delete stopping.get(id)?.stopped;
-      }
-    }
+    const stopping =
+      archived && stop
+        ? await this.stopWork(
+            [...selected].map((id) => this.c.currentTask(owner, id)),
+          )
+        : new Map<string, StopRequest>();
 
     const result: ArchiveResult = { task_ids: [], unchanged: [], skipped: [] };
     const after = new Date(Date.now() + ARCHIVE_CLEANUP_DELAY_MS).toISOString();
@@ -178,6 +158,34 @@ export class TaskArchives {
     };
   }
 
+  /** Stops the tasks' work, keeping what each had so later changes can be told apart. */
+  private async stopWork(tasks: Task[]) {
+    const stopping = new Map<string, StopRequest>();
+
+    for (const task of tasks) {
+      // A stop returns steers the worker hasn't taken to the queue.
+      const messages = [...task.queue, ...task.pending_steers];
+
+      stopping.set(task.id, {
+        turn: task.turn,
+        waiting: new Map(messages.map((m) => [m.id, m.message])),
+        stopped: this.stoppedWork(task),
+      });
+    }
+
+    const failed = await this.c.stopTasks(
+      tasks.filter((task) => this.c.busy(task)),
+    );
+
+    // A failed stop keeps only its own task out of the archive.
+    for (const [id, error] of failed) {
+      logError("task.archive_stop_failed", error, { task_id: id });
+      delete stopping.get(id)?.stopped;
+    }
+
+    return stopping;
+  }
+
   /** What stopping the task ends. Its queue is added once it's cleared. */
   private stoppedWork(task: Task): StoppedWork {
     const { id, project_review: review, pending_input: pending } = task;
@@ -190,7 +198,7 @@ export class TaskArchives {
       ...(review && { request: reviewDecision(review).title }),
       // Cancelling a project review drops the message that was waiting for it.
       messages: review
-        ? this.c.store.messages.unsent(id).map((m) => removedMessage(m))
+        ? this.c.store.messages.unsent(id).map(removedMessage)
         : [],
     };
   }
@@ -234,16 +242,15 @@ export class TaskArchives {
     before?: StopRequest,
   ): ArchiveSkipReason | undefined {
     const blocker = archiveBlocker(task);
+    if (!before) return blocker;
 
-    if (before && (!before.stopped || task.turn !== before.turn)) {
-      return blocker ?? "changed";
-    }
+    const { turn, waiting, stopped } = before;
+    if (!stopped || task.turn !== turn) return blocker ?? "changed";
 
     if (
-      !before ||
       !task.queue.length ||
       this.c.busy(task) ||
-      task.queue.some((m) => before.waiting.get(m.id) !== m.message)
+      task.queue.some((m) => waiting.get(m.id) !== m.message)
     ) {
       return blocker;
     }
@@ -261,12 +268,13 @@ export class TaskArchives {
       });
     }
 
-    before.stopped?.messages.push(
-      ...uncertain.map((m) => removedMessage(m)),
-      ...task.queue.map((m, index) =>
+    stopped.messages.push(
+      ...uncertain.map(removedMessage),
+      ...task.queue.map((m, index) => ({
+        ...removedMessage(m),
         // A cancelled first start can't take its messages back.
-        removedMessage(m, task.project_cancelled ? undefined : index),
-      ),
+        ...(!task.project_cancelled && { index }),
+      })),
     );
 
     clearQueuedMessages(store, task);
