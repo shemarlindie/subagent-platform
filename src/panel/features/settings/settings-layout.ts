@@ -169,9 +169,8 @@ export const helpText = (parts: HelpPart[] = []) =>
 export const helpId = (path: string) => `setting-${fieldName(path)}-help`;
 
 /**
- * The sections as the form's edits leave them. Older services supply the saved
- * sections only. Newer ones are rebuilt when edits change which defaults or
- * policy warnings the service would show.
+ * The sections as the form's edits leave them, rebuilt when edits change which
+ * defaults or policy warnings the service would show.
  */
 export function editedSections(
   { sections, section_input: input, values }: SettingsDocument,

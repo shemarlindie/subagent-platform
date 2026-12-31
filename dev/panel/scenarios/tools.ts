@@ -273,6 +273,39 @@ function previewTaskRead(
   return undefined;
 }
 
+/** Read, export, or save the preview's settings. */
+function previewSettingsTool(name: string, options: PreviewOptions) {
+  switch (name) {
+    case "get_settings": {
+      const { schema, values } = previewSettings(options);
+
+      return { schema, values };
+    }
+
+    case "app_get_settings":
+      return previewSettings(options);
+    case "app_export_settings":
+      return {
+        document: JSON.stringify(
+          {
+            format: 3,
+            version: previewAbout(options).build.version,
+            settings: previewSettings(options).values,
+          },
+          null,
+          2,
+        ),
+      };
+    case "app_save_settings_file":
+      return {
+        // Long enough to show how the panel wraps a path it can't shorten.
+        path: `/Users/${"long-name-".repeat(12)}/delegated-work-settings-2026-11-05T09-36-05Z.json`,
+      };
+    default:
+      return undefined;
+  }
+}
+
 /**
  * Fixture tool results for the panel dev host. Tools in FIXTURE_SERVICE_TOOLS
  * are not here: the dev host sends them to the fixture service
@@ -312,28 +345,10 @@ export function previewTool(
             : { policy: options.managedPolicy?.codex }),
         },
       ]);
-    case "get_settings":
-      return previewSettings(options);
-    case "app_export_settings":
-      return {
-        document: JSON.stringify(
-          {
-            format: 3,
-            version: previewAbout(options).build.version,
-            settings: previewSettings(options).values,
-          },
-          null,
-          2,
-        ),
-      };
-    case "app_save_settings_file":
-      return {
-        // Long enough to show how the panel wraps a path it can't shorten.
-        path: `/Users/${"long-name-".repeat(12)}/delegated-work-settings-2026-11-05T09-36-05Z.json`,
-      };
     default:
       return (
         previewProjectTool(name, args, options) ??
+        previewSettingsTool(name, options) ??
         previewTaskRead(name, args, options) ??
         previewAction(name, args, options)
       );

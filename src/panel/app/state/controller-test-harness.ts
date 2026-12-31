@@ -214,6 +214,7 @@ export class FakeTransport implements Transport {
       "view.settings": panelSettingsDefaults,
       get_message: { message: { id: "parent_1" } },
       get_settings: { values: defaults },
+      app_get_settings: { values: defaults },
     };
 
     assert.ok(name in values, `Unexpected tool ${name}`);

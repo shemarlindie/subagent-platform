@@ -237,6 +237,7 @@ export class FakeTransport implements Transport {
       list_workers: this.workers,
       app_list_tasks: { tasks: this.tasks },
       get_settings: { values: this.settings },
+      app_get_settings: { values: this.settings },
       start_task: this.tasks[0],
       respond: {},
     };
@@ -516,7 +517,7 @@ export function serveSettings(
 ) {
   transport.handlers.update_settings = () => ({ values: {} });
 
-  transport.handlers.get_settings = () => ({
+  transport.handlers.app_get_settings = () => ({
     schema: { type: "object", properties: {} },
     values: { task: { provider: "claude" } },
     defaults: {},

@@ -849,7 +849,7 @@ test("a cold form receives each global list independently and follows one approv
   const task = await start({ provider: undefined, model: "claude-global" });
   expect(task.provider).toBe("claude");
 
-  expect(await ui("get_settings", {})).toMatchObject({
+  expect(await ui("app_get_settings", {})).toMatchObject({
     section_input: {
       catalogs: [
         { provider: "claude", models: [choice("claude-global")] },

@@ -320,6 +320,7 @@ const fixtureReadTools = new Set([
   "browse_files",
   "get_panel_context",
   "get_settings",
+  "app_get_settings",
   "app_get_about",
   "app_get_attachment",
   "app_get_visual",

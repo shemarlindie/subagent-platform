@@ -19,6 +19,7 @@ import { projectTools } from "./project-tools.ts";
 import { queueTools } from "./queue-tools.ts";
 import { responseTool } from "./response.ts";
 import { runtimeTools } from "./runtime-tools.ts";
+import { readSettings } from "./settings-tools.ts";
 import { settingsTransferTools } from "./settings-transfer-tools.ts";
 import { taskLifecycleTools } from "./task-lifecycle-tools.ts";
 import { startTaskFromTool } from "./task-tools.ts";
@@ -144,6 +145,12 @@ export function userTools(
     app_respond: tool({
       ...responseTool({ ...context, authority: "user" }),
       description: "User interface only. Submit the exact pending decision.",
+    }),
+    app_get_settings: tool({
+      ...tools.get_settings,
+      description:
+        "User interface only: read the settings document, with the settings page's sections and each setting's default.",
+      run: ({ catalog }) => readSettings(context, catalog),
     }),
     app_update_settings: tool({
       ...tools.update_settings,

@@ -31,7 +31,7 @@ test("a setup is followed to its end, then the warning's sources are reread", as
     if (name === "app_set_up_sandbox") return results.shift();
 
     // Each read returns new values, as when another panel saved some.
-    return name === "get_settings"
+    return name === "app_get_settings"
       ? { values: { ...defaults }, sections }
       : undefined;
   };

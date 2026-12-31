@@ -15,12 +15,12 @@ export type Defaults = Omit<SettingsValues, "models"> & {
   };
 };
 
-/** The panel reads the sections from `get_settings`. Agents use its JSON schema. */
+/** The settings document, as the settings page reads it from `app_get_settings`. */
 export type SettingsDocument = {
   values: Defaults;
   defaults: Defaults;
   sections: SettingSection[];
-  /** Older services leave it out, so their sections show as saved. */
+  /** Rebuilds the sections as the user edits. Without it, they show as saved. */
   section_input?: Omit<ScopeInput, "values">;
   /** Set when the service belongs to a Windows PC, where the user can move it. */
   runtime?: ActiveRuntime;

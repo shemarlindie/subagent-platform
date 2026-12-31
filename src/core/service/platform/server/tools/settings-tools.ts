@@ -3,12 +3,28 @@ import { z } from "zod";
 import { settingsUpdateOutputSchema } from "../../../features/settings/settings-tool-schemas.ts";
 import { tool, type ToolContext } from "./definition.ts";
 
+/** Reads the whole settings document. Only the settings page needs all of it. */
+export async function readSettings(
+  { c, owner, host }: ToolContext,
+  catalog?: "omit" | "display",
+) {
+  return c.settings.read(
+    owner,
+    host,
+    catalog === "omit"
+      ? []
+      : await c.availableWorkers(owner, undefined, catalog),
+  );
+}
+
 /**
  * The agent's tools for the user's delegation defaults. Hosts can load these
  * definitions into every chat, so they leave the fields to the schema
  * get_settings returns. The service validates each read and update.
  */
-export function agentSettingsTools({ c, owner, authority, host }: ToolContext) {
+export function agentSettingsTools(context: ToolContext) {
+  const { c, owner, authority, host } = context;
+
   return {
     get_settings: tool({
       readOnly: true,
@@ -23,14 +39,11 @@ export function agentSettingsTools({ c, owner, authority, host }: ToolContext) {
           ),
       }),
       outputSchema: z.looseObject({ values: z.looseObject({}) }),
-      run: async ({ catalog }) =>
-        c.settings.read(
-          owner,
-          host,
-          catalog === "omit"
-            ? []
-            : await c.availableWorkers(owner, undefined, catalog),
-        ),
+      run: async ({ catalog }) => {
+        const { schema, values } = await readSettings(context, catalog);
+
+        return { schema, values };
+      },
     }),
     update_settings: tool({
       description:

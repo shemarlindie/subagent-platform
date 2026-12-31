@@ -24,7 +24,7 @@ test("settings opens before its read and keeps its section across scope changes"
     assert.equal(dialog.status, expected);
   }
 
-  const settingsRead = transport.holdNext("get_settings");
+  const settingsRead = transport.holdNext("app_get_settings");
 
   await controller.settings();
   assertSettingsStatus("loading");
