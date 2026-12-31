@@ -174,13 +174,12 @@ export type PlanUsageGap = "signed_out" | "no_limits" | "unavailable";
 export interface PlanUsageReader {
   /**
    * The last value read: undefined before the first read, null when no plan
-   * limits apply. A missing or old value starts a read.
+   * limits apply. An old value starts a read.
    */
   current(): PlanUsage | null | undefined;
   /**
-   * Reads for a user, more often than `current` would, even before the first
-   * read. Callers share a running read. Resolves with usage that has windows,
-   * or why there is none.
+   * Reads for a user, more often than `current` would. Callers share a running
+   * read. Resolves with usage that has windows, or why there is none.
    */
   refreshNow(): Promise<PlanUsage | PlanUsageGap>;
   /** Notifies the panel when the displayed quota may have changed. */

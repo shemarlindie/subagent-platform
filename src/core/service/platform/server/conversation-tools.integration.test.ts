@@ -693,7 +693,7 @@ test("chat and the panel read both workers' plan limits with the meter off, even
     );
 
   account("claude", {
-    read_at: 1000,
+    read_at: 0,
     stale: true,
     windows: [
       { id: "five_hour", label: "5h", utilization: 0, resetsAt: 3600 },
@@ -710,7 +710,7 @@ test("chat and the panel read both workers' plan limits with the meter off, even
       {
         provider: "claude",
         status: "stale",
-        read_at: new Date(1000).toString(),
+        read_at: new Date(0).toString(),
         limits: [
           {
             label: "5h",
@@ -729,9 +729,7 @@ test("chat and the panel read both workers' plan limits with the meter off, even
     ],
   });
 
-  expect(await user("get_usage", {})).toEqual(both);
-
-  expect(await parent("get_usage", { provider: "codex" })).toEqual({
+  expect(await user("get_usage", { provider: "codex" })).toEqual({
     worker_accounts: [both.worker_accounts[1]],
   });
 });

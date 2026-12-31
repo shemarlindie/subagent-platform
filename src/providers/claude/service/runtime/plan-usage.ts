@@ -119,9 +119,8 @@ function eventWindow(value: unknown): EventWindow | undefined {
 
 /**
  * The account's plan usage, read through a session without a turn. Reads run
- * one at a time, at most every `PLAN_USAGE_INTERVAL_MS`, and a request made
- * while one runs or waits is served by the next. A failed read keeps the same
- * account's last value as stale. Each read notifies the watchers.
+ * one at a time, and a background request made while one runs or waits is
+ * served by the next. A failed read keeps the same account's last value as stale.
  */
 export class ClaudePlanUsage implements PlanUsageReader {
   /** Undefined until a read succeeds, and null when no plan limits apply. */
@@ -348,16 +347,14 @@ export class ClaudePlanUsage implements PlanUsageReader {
       async (session) => {
         const { account } = await session.initializationResult();
         this.followAccount(account);
+        if (isSignedOut(account)) return "signed_out";
 
         const usage =
           await session.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET(
             { skipBehaviors: true },
           );
 
-        return (
-          claudePlanUsage(usage) ??
-          (isSignedOut(account) ? "signed_out" : "no_limits")
-        );
+        return claudePlanUsage(usage) ?? "no_limits";
       },
     );
   }

@@ -19,10 +19,7 @@ export interface PlanUsage {
 export const usedPercent = (window: ActivityRateLimitWindow) =>
   Math.round(window.utilization * 100);
 
-/**
- * The windows as of `now`, where one whose reset time has passed counts as
- * unused unless the reading is stale.
- */
+/** The windows as of `now`, unused past their reset unless the reading is stale or refreshes on reset. */
 export const currentWindows = (usage: PlanUsage, now: number) =>
   usage.windows.map((window) =>
     !usage.refresh_on_reset &&

@@ -5,16 +5,17 @@ import {
 } from "../../../shared/providers/plan-usage.ts";
 import { within } from "../../platform/timeout.ts";
 import { signInMessage } from "./signed-out.ts";
-import type { PlanUsageReader, Provider } from "./types.ts";
+import type { PlanUsageReader } from "./types.ts";
 
 /** Ends before the stdio proxy's 30 seconds, so one slow read can't hide the rest. */
 const READ_WAIT_MS = 20_000;
 
 /** Local time with its UTC offset. */
-const localTime = (ms: number) => new Date(ms).toString();
+const localTime = (time?: number, unitMs = 1) =>
+  time === undefined ? undefined : new Date(time * unitMs).toString();
 
 /** The plan limits of the account a worker uses, or why there are none. */
-export async function planLimits({ id }: Provider, reader: PlanUsageReader) {
+export async function planLimits(provider: string, reader: PlanUsageReader) {
   const usage = await within(
     reader.refreshNow(),
     "The plan usage read timed out",
@@ -23,25 +24,25 @@ export async function planLimits({ id }: Provider, reader: PlanUsageReader) {
 
   if (typeof usage === "string") {
     const command =
-      usage === "signed_out" && providerMetadata(id)?.signInCommand;
+      usage === "signed_out" && providerMetadata(provider)?.signInCommand;
 
     return {
-      provider: id,
+      provider,
       status: usage,
       ...(command && { message: signInMessage(command).message }),
     };
   }
 
   return {
-    provider: id,
+    provider,
     status: usage.stale ? "stale" : "available",
     plan: usage.plan,
-    read_at: usage.read_at && localTime(usage.read_at),
+    read_at: localTime(usage.read_at),
     limits: currentWindows(usage, Date.now()).map((window) => ({
       label: window.label,
       used_percent: usedPercent(window),
       remaining_percent: Math.max(0, 100 - usedPercent(window)),
-      resets_at: window.resetsAt && localTime(window.resetsAt * 1000),
+      resets_at: localTime(window.resetsAt, 1000),
     })),
   };
 }

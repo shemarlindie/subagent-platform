@@ -128,6 +128,7 @@ export class CodexPlanUsage implements PlanUsageReader {
     // Requests during the cooldown share one retry at the next allowed time.
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
     this.started = Date.now();
+    this.gap = "unavailable";
 
     try {
       const { scope, limits } = await this.read();
@@ -137,7 +138,6 @@ export class CodexPlanUsage implements PlanUsageReader {
       }
     } catch (error) {
       logError("provider.plan_usage_failed", error, { provider: "codex" });
-      this.gap = "unavailable";
 
       if (this.value?.windows.length) {
         this.value = { ...this.value, stale: true };

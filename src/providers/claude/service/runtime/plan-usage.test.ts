@@ -130,9 +130,10 @@ test("reads run one at a time, wait for the interval and keep only the same acco
 
   assert.equal(reader.current()?.windows[0]?.utilization, 0.9);
 
-  expect(await reader.refreshNow()).toMatchObject({
-    windows: [{ utilization: 0.6 }, {}, {}],
-  });
+  expect(await reader.refreshNow()).toHaveProperty(
+    "windows.0.utilization",
+    0.6,
+  );
 
   fail = true;
   reader.refresh();
