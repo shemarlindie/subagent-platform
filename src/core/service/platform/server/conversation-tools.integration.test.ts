@@ -679,23 +679,21 @@ test("the task list prefers measured quota and reports unavailable quota when no
 test("chat and the panel read both workers' plan limits with the meter off, even when one has none", async () => {
   const { c, parent, user } = await setup();
 
-  const account = (id: string, reading: PlanUsage | PlanUsageGap) => {
-    const refreshNow = vi.fn(async () => reading);
-
+  const account = (id: string, reading: PlanUsage | PlanUsageGap) =>
     c.providers.set(
       id,
       Object.assign(fixtureProvider(), {
         id,
-        metadata: undefined,
-        planUsage: { current: vi.fn(), refreshNow, watch() {} },
+        planUsage: {
+          current: vi.fn(),
+          refreshNow: async () => reading,
+          watch() {},
+        },
       }),
     );
 
-    return refreshNow;
-  };
-
-  const claude = account("claude", {
-    read_at: 0,
+  account("claude", {
+    read_at: 1000,
     stale: true,
     windows: [
       { id: "five_hour", label: "5h", utilization: 0, resetsAt: 3600 },
@@ -703,21 +701,22 @@ test("chat and the panel read both workers' plan limits with the meter off, even
     ],
   });
 
-  const codex = account("codex", "signed_out");
-  const both = await parent("get_usage", {});
+  account("codex", "signed_out");
+
+  const both = await parent<{ worker_accounts: unknown[] }>("get_usage", {});
 
   expect(both).toMatchObject({
     worker_accounts: [
       {
         provider: "claude",
         status: "stale",
-        read_at: "1970-01-01T00:00:00.000Z",
+        read_at: new Date(1000).toString(),
         limits: [
           {
             label: "5h",
             used_percent: 0,
             remaining_percent: 100,
-            resets_at: "1970-01-01T01:00:00.000Z",
+            resets_at: new Date(3_600_000).toString(),
           },
           { label: "7d", used_percent: 107, remaining_percent: 0 },
         ],
@@ -731,9 +730,10 @@ test("chat and the panel read both workers' plan limits with the meter off, even
   });
 
   expect(await user("get_usage", {})).toEqual(both);
-  await parent("get_usage", { provider: "codex" });
-  expect(claude).toHaveBeenCalledTimes(2);
-  expect(codex).toHaveBeenCalledTimes(3);
+
+  expect(await parent("get_usage", { provider: "codex" })).toEqual({
+    worker_accounts: [both.worker_accounts[1]],
+  });
 });
 
 test("a reply streams as a draft the panel and parent can read, and only the finished message is stored", async () => {

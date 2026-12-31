@@ -263,12 +263,11 @@ export class CodexDiscovery {
 
   readonly planUsage = new CodexPlanUsage(() =>
     this.withConfigClient(async (client) => {
-      const { scope, type } = await this.readAccount(client);
+      const { scope, gap } = await this.readAccount(client);
 
-      const limits =
-        type === "chatgpt"
-          ? await client.request("account/rateLimits/read", {})
-          : null;
+      const limits = gap
+        ? null
+        : await client.request("account/rateLimits/read", {});
 
       return { scope, limits };
     }),
@@ -296,7 +295,7 @@ export class CodexDiscovery {
     const gap = account?.type === "chatgpt" ? undefined : noPlan;
     this.observeAccount(request, scope, gap, cwd);
 
-    return { scope, type: account?.type, signedOut };
+    return { scope, gap };
   }
 
   /** Keep a later account or installation observation if calls return out of order. */
@@ -330,9 +329,9 @@ export class CodexDiscovery {
     installation: ProviderReadiness,
     cwd: string,
   ): Promise<Discovery> {
-    const { signedOut } = await this.readAccount(client, cwd);
+    const { gap } = await this.readAccount(client, cwd);
 
-    if (signedOut) {
+    if (gap === "signed_out") {
       return {
         readiness: signedOutReadiness(
           installation,

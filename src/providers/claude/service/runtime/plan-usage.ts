@@ -126,10 +126,9 @@ function eventWindow(value: unknown): EventWindow | undefined {
 export class ClaudePlanUsage implements PlanUsageReader {
   /** Undefined until a read succeeds, and null when no plan limits apply. */
   private value?: PlanUsage | null;
-  /** The last complete read. Events can be a previous account's, so only the meter takes them. */
-  private lastReading?: PlanUsage;
+  /** What the last read gave. Events can be a previous account's, so only `value` takes them. */
+  private outcome: PlanUsage | PlanUsageGap = "unavailable";
   private account?: string;
-  private gap: PlanUsageGap = "unavailable";
   private lastStart = -Infinity;
   private lastRead = -Infinity;
   private reading?: Promise<PlanUsage | PlanUsageGap>;
@@ -270,7 +269,7 @@ export class ClaudePlanUsage implements PlanUsageReader {
     if (this.reading) return this.reading;
 
     if (Date.now() - this.lastStart < PLAN_USAGE_OPEN_INTERVAL_MS) {
-      return Promise.resolve(this.outcome());
+      return Promise.resolve(this.outcome);
     }
 
     // This read serves one waiting for the interval.
@@ -278,10 +277,6 @@ export class ClaudePlanUsage implements PlanUsageReader {
     this.timer = undefined;
 
     return this.start();
-  }
-
-  private outcome() {
-    return this.lastReading ?? this.gap;
   }
 
   private start() {
@@ -295,8 +290,8 @@ export class ClaudePlanUsage implements PlanUsageReader {
     const started = performance.now();
 
     try {
-      this.value = await this.read();
-      this.lastReading = this.value ?? undefined;
+      this.outcome = await this.read();
+      this.value = typeof this.outcome === "string" ? null : this.outcome;
       this.lastRead = Date.now();
 
       logEvent("debug", "provider.plan_usage", {
@@ -313,12 +308,12 @@ export class ClaudePlanUsage implements PlanUsageReader {
         duration_ms: performance.now() - started,
       });
 
-      if (this.lastReading) {
-        this.lastReading = { ...this.lastReading, stale: true };
+      if (typeof this.outcome === "string") {
+        this.outcome = "unavailable";
+        this.value = undefined;
+      } else {
+        this.outcome = this.value = { ...this.outcome, stale: true };
       }
-
-      this.value = this.lastReading;
-      this.gap = "unavailable";
     } finally {
       this.reading = undefined;
       for (const watcher of this.watchers) watcher();
@@ -329,24 +324,22 @@ export class ClaudePlanUsage implements PlanUsageReader {
       }
     }
 
-    return this.outcome();
+    return this.outcome;
   }
 
-  /** Discards the previous account's value before reading the new one. */
+  /** Discards the previous account's reading before the new one arrives. */
   private followAccount(info: AccountInfo) {
     const account = JSON.stringify(info);
-    const switched = this.account !== account;
+    if (this.account === account) return;
     this.account = account;
-    this.gap = isSignedOut(info) ? "signed_out" : "no_limits";
-
-    if (switched && this.value) {
-      this.value = this.lastReading = undefined;
-      for (const watcher of this.watchers) watcher();
-    }
+    this.outcome = "unavailable";
+    if (!this.value) return;
+    this.value = undefined;
+    for (const watcher of this.watchers) watcher();
   }
 
   private async read() {
-    const usage = await withReadSession(
+    return withReadSession(
       this.launch,
       {
         pathToClaudeCodeExecutable: await this.cli.executable(),
@@ -356,12 +349,16 @@ export class ClaudePlanUsage implements PlanUsageReader {
         const { account } = await session.initializationResult();
         this.followAccount(account);
 
-        return session.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET(
-          { skipBehaviors: true },
+        const usage =
+          await session.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET(
+            { skipBehaviors: true },
+          );
+
+        return (
+          claudePlanUsage(usage) ??
+          (isSignedOut(account) ? "signed_out" : "no_limits")
         );
       },
     );
-
-    return claudePlanUsage(usage);
   }
 }
