@@ -7,7 +7,6 @@ import {
 } from "../../../../shared/projects/project-review.ts";
 import {
   budgetChangeSchema,
-  REPORT_COST_LIMIT,
   startBudgetSchema,
   startSchema,
   type InputAuthority,
@@ -98,7 +97,7 @@ async function startTaskFromTool(
   });
 }
 
-/** The agent's tools for starting, reading, stopping and budgeting tasks. */
+/** The agent's tools for starting and managing tasks. */
 export function agentTaskTools(context: ToolContext) {
   const { c, owner, authority, host } = context;
 
@@ -156,7 +155,8 @@ export function agentTaskTools(context: ToolContext) {
       run: (a) => c.interrupt(owner, a.task_id, a.send_pending),
     }),
     update_budget: tool({
-      description: `Raise or remove an idle task's cost limit without sending a message or starting a turn. To continue the task too, pass budget to send_message instead. ${REPORT_COST_LIMIT}`,
+      description:
+        "Raise or remove an idle task's cost limit without sending a message or starting a turn. To continue the task too, pass budget to send_message instead.",
       schema: taskId.extend({ budget: budgetChangeSchema }),
       run: (a) => c.updateBudget(owner, a.task_id, a.budget),
     }),

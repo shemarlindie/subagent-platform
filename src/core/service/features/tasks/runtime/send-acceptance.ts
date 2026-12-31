@@ -76,8 +76,8 @@ export async function acceptSend(
       c.store,
       t,
       () => {
-        validateBudgets(c.providers.get(t.provider), t, options.budget);
         if (options.budget) budget = changeCostLimit(t, options.budget);
+        validateBudgets(c.providers.get(t.provider), t);
         write();
         c.archives.records.unarchive(t);
         save();

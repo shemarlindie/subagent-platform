@@ -122,17 +122,14 @@ A task accepts up to 10 waiting messages, counting queued messages and pending
 steers. At the limit, an interrupting send or a message to an idle task can
 still go through if the next turn can take input without growing the queue.
 
-### Changing a cost limit
+### Cost limit changes
 
-An agent can raise or remove a task's [cost limit](configuration.md#cost-limits)
-when the user asks. Pass `budget` with `send_message` to change it and continue.
-`update_budget` changes an idle task's limit without starting a turn, and the
-panel uses it too. A running turn can keep its old limit.
-
-Both return `budget` with `previous_max_cost_usd`, `cost_usd` and
-`max_cost_usd`. `cost_usd` is Claude's estimate for this task, or `null` when
-unavailable. It is separate from [plan usage](panel-guide.md#plan-usage). A send
-replayed from its saved receipt omits `budget`.
+`update_budget`, and `send_message` when you pass `budget`, return the change to
+a task's [cost limit](configuration.md#cost-limits) as `budget`. It has
+`previous_max_cost_usd`, `max_cost_usd` and `cost_usd`, Claude's estimate of the
+amount spent. `cost_usd` is `null` when unavailable and separate from
+[plan usage](panel-guide.md#plan-usage). A send replayed from its saved receipt
+omits `budget`.
 
 ### Retrying message sends
 

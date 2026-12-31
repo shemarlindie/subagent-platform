@@ -9,7 +9,6 @@ import { WAITING_MESSAGE_LIMIT } from "../../../../shared/tasks/conversation/wai
 import {
   budgetChangeSchema,
   deliveries,
-  REPORT_COST_LIMIT,
   type InputAuthority,
 } from "../../../../shared/tasks/model.ts";
 import {
@@ -40,7 +39,7 @@ const messageInput = taskId.extend({
   budget: budgetChangeSchema
     .optional()
     .describe(
-      `Raise or remove the task's cost limit. A running turn can keep its old limit. ${REPORT_COST_LIMIT}`,
+      "Raise or remove the task's cost limit. A running turn can keep its old limit.",
     ),
   attachments: attachmentsSchema,
 });

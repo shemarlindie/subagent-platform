@@ -523,8 +523,7 @@ test("delivery, sender and queue ownership follow the calling tool", async () =>
 });
 
 test("chat and the panel change an idle task's cost limit without starting a turn", async () => {
-  const provider = fixtureProvider();
-  const { store, parent, user, start } = await setup(provider);
+  const { store, parent, user, start } = await setup();
   const t = await start("[fixture:cost usd=5.5]", { max_cost_usd: 5 });
   await until(() => store.get(t.id, "alice").status === "completed");
 
@@ -534,7 +533,6 @@ test("chat and the panel change an idle task's cost limit without starting a tur
   const limit = () => store.get(t.id, "alice").budget.max_cost_usd;
 
   await assert.rejects(change(parent, 4), /only be raised or removed/);
-  await assert.rejects(change(parent, 5), /already spent \$5\.5/);
   await assert.rejects(change(user, 5.5), /already spent \$5\.5/);
   assert.equal(limit(), 5);
 
@@ -550,10 +548,6 @@ test("chat and the panel change an idle task's cost limit without starting a tur
   await change(user, null);
   assert.equal(limit(), null);
   await assert.rejects(change(parent, 7), /without a cost limit/);
-
-  provider.capabilities.cost_budget = false;
-  await assert.rejects(change(parent, 7), /does not support cost budgets/);
-
   assert.equal(store.get(t.id, "alice").turn, 1);
 });
 

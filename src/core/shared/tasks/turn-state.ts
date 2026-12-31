@@ -43,7 +43,7 @@ export const turnStateSchema = z.object({
   /** The earliest turn whose context may be replayed after a project access change. */
   replay_from_turn: z.number().int().positive().optional(),
   project_cancelled: z.literal(true).optional(),
-  /** The turn the last cost limit change followed. Its stop no longer applies. */
+  /** The task's turn when its cost limit last changed. Hides that turn's limit notice. */
   budget_raised_for_turn: z.number().int().nonnegative().optional(),
   /**
    * When the running turn's root reply was published while its worker still
