@@ -1,54 +1,35 @@
-import assert from "node:assert/strict";
+import { expect, test } from "vitest";
 
-import { test } from "vitest";
+import type { TaskPin } from "../../../../core/shared/tasks/pins.ts";
+import { task } from "../../../app/state/controller-test-harness.ts";
+import { pinOrder, restorePins, withPinChanges } from "./pin-order.ts";
 
-import { reorderPins } from "../../../../core/shared/tasks/pins.ts";
-import { restorePins } from "./pin-order.ts";
+test("undoing a pin change puts each task back, whatever the list leaves out", () => {
+  // Another chat's task is pinned third.
+  const pinned = [0, 1, 3, 4, 5].map((pin_position) => ({
+    ...task(`pin${pin_position}`),
+    pin_position,
+  }));
 
-test("restoring pins puts neighbouring and separate tasks back in place", () => {
-  const order = ["a", "b", "c", "d", "e"];
+  const undone = (pins: TaskPin[]) => {
+    const changed = withPinChanges(pinned, pinOrder(pinned), pins);
+    expect(changed).not.toEqual(pinned);
+    const ids = pins.map((pin) => pin.task_id);
+    const before = pinned.filter(({ id }) => ids.includes(id));
+
+    return withPinChanges(changed, pinOrder(changed), restorePins(before));
+  };
 
   for (const ids of [
-    ["b", "c"],
-    ["a", "e"],
-    ["b", "d", "e"],
+    ["pin3", "pin1"],
+    ["pin0", "pin5"],
+    ["pin1", "pin4", "pin5"],
   ]) {
-    const unpinned = reorderPins(
-      order,
-      ids.map((task_id) => ({ task_id, pinned: false })),
-    );
-
-    assert.deepEqual(reorderPins(unpinned, restorePins(order, ids)), order);
+    const unpin = ids.map((task_id) => ({ task_id, pinned: false }) as const);
+    expect(undone(unpin)).toEqual(pinned);
   }
 
-  // A moved task goes back before the task that followed it.
-  const moved = reorderPins(order, [
-    { task_id: "b", pinned: true, before: null },
-  ]);
-
-  assert.deepEqual(moved, ["a", "c", "d", "e", "b"]);
-  assert.deepEqual(reorderPins(moved, restorePins(order, ["b"])), order);
-});
-
-test("pins without a place go to the top in the order given", () => {
-  const pin = (task_id: string) => ({ task_id, pinned: true });
-
-  assert.deepEqual(
-    reorderPins(["a", "b", "c"], [pin("c"), pin("new"), pin("a")]),
-    ["c", "new", "a", "b"],
-  );
-
-  // Other placements in the same request leave that order alone.
-  assert.deepEqual(
-    reorderPins(
-      [],
-      [
-        { ...pin("last"), before: null },
-        pin("a"),
-        { ...pin("above"), before: "a" },
-        pin("b"),
-      ],
-    ),
-    ["above", "a", "b", "last"],
-  );
+  for (const index of [0, 5]) {
+    expect(undone([{ task_id: "pin3", pinned: true, index }])).toEqual(pinned);
+  }
 });

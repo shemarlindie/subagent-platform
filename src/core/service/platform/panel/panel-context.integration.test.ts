@@ -563,7 +563,7 @@ test("the task list leaves out read completed tasks unless asked, keeping includ
   markRead(f.c.store, completed("read_a", a, 1));
   markRead(f.c.store, completed("read_b", b, 2));
   markRead(f.c.store, completed("pinned", b, 2));
-  f.c.pins.setPins("alice", [{ task_id: "pinned", pinned: true }]);
+  f.c.pins.setPins("alice", [{ task_id: "pinned", pinned: true, index: 0 }]);
   markRead(f.c.store, completed("included", a, 3));
   completed("unread", a, 4);
   const marked = completed("marked", b, 5);

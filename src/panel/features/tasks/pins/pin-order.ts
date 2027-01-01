@@ -13,8 +13,19 @@ export const pinnedTasks = (tasks: Task[]) =>
     .filter(isPinned)
     .sort((a, b) => (a.pin_position ?? 0) - (b.pin_position ?? 0));
 
-export const pinOrder = (tasks: Task[]) =>
-  pinnedTasks(tasks).map((task) => task.id);
+/**
+ * The pinned task IDs by position. Pins that `tasks` leaves out, such as other
+ * chats', are holes, so the rest keep their places.
+ */
+export function pinOrder(tasks: Task[]) {
+  const order: string[] = [];
+
+  for (const { id, pin_position } of tasks) {
+    if (pin_position !== undefined) order[pin_position] = id;
+  }
+
+  return order;
+}
 
 /** Applies the changes to the service's order, preserving each task's other fields. */
 export function withPinChanges(
@@ -22,8 +33,8 @@ export function withPinChanges(
   order: string[],
   pins: TaskPin[],
 ) {
-  const next = reorderPins(order, pins);
-  const positions = new Map(next.map((id, index) => [id, index]));
+  const positions = new Map<string, number>();
+  reorderPins(order, pins).forEach((id, index) => positions.set(id, index));
 
   return tasks.map((task) => {
     const position = positions.get(task.id);
@@ -35,16 +46,12 @@ export function withPinChanges(
 }
 
 /**
- * Pin changes that put the tasks in `ids` back where they were in `order`,
- * the pinned task IDs before a change. Each goes before the task that
- * followed it, which the changes put back first.
+ * Pin changes that put the pinned tasks among `tasks` back where they are now.
+ * Going from the top down leaves each one's place right for the next.
  */
-export function restorePins(order: string[], ids: string[]): TaskPin[] {
-  return order
-    .flatMap((task_id, index) =>
-      ids.includes(task_id)
-        ? [{ task_id, pinned: true, before: order[index + 1] ?? null }]
-        : [],
-    )
-    .reverse();
-}
+export const restorePins = (tasks: Task[]): TaskPin[] =>
+  pinnedTasks(tasks).map(({ id, pin_position = 0 }) => ({
+    task_id: id,
+    pinned: true,
+    index: pin_position,
+  }));

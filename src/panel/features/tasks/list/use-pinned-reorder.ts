@@ -6,15 +6,13 @@ export function usePinnedReorder(tasks: Task[], enabled: boolean) {
   const controller = useController();
 
   /**
-   * Moves a task to `index` among the other rows, resolving whether it moved.
-   * Search can hide pinned tasks, so it goes before a shown row, or last.
+   * Moves a task to the row at `index`, resolving whether it moved. Search can
+   * hide pinned tasks, so it takes that row's place among all the pins.
    */
   const move = async (task: Task, index: number) => {
-    const others = tasks.filter((t) => t.id !== task.id);
-
     const result = await controller.taskActions.pins.move(
       task.id,
-      others[index]?.id,
+      tasks[index]?.pin_position ?? index,
     );
 
     return result.task_ids.length > 0;

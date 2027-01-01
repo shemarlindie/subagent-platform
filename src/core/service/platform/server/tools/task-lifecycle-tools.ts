@@ -34,20 +34,23 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
     }),
     set_task_pins: tool({
       description:
-        "Pin, move or unpin tasks in the user's task list, applying each change in turn. Archived tasks can't be pinned and come back in skipped.",
+        "Pin, move or unpin tasks in the user's task list. Put all the changes in one call, which applies them in turn. First read each pin_position from list_tasks with mode compact, pinned true and conversation_id null, since the user and other chats change the same list. Send only the tasks the user asked to move. The others shift to make room. Archived tasks can't be pinned and come back in skipped.",
       schema: z.strictObject({
         pins: z
           .array(
-            taskId.extend({
-              pinned: z.boolean(),
-              before: z
-                .string()
-                .nullable()
-                .optional()
-                .describe(
-                  "Omit it to put the listed tasks at the top in the order given. Otherwise, the pinned task to go just above, or null to go last.",
-                ),
-            }),
+            z.union([
+              taskId.extend({
+                pinned: z.literal(true),
+                index: z
+                  .number()
+                  .int()
+                  .nonnegative()
+                  .describe(
+                    "The task's final place in the pinned list, counted without its old place. 0 is the top, and 1000 puts it last. For example, to move the task at 1 down to just above the one at 4, use 3, and to just below it, use 4.",
+                  ),
+              }),
+              taskId.extend({ pinned: z.literal(false) }),
+            ]),
           )
           .min(1)
           .max(1000),
