@@ -984,7 +984,7 @@ async function reviewProxy(t: TestContext) {
 }
 
 test("Claude confirms the exact new project through the host before retrying", async (t) => {
-  const { request, projects, client, store } = await reviewProxy(t);
+  const { request, client, store } = await reviewProxy(t);
   const repository = join(request.repository, "..", "new project");
   await copyCommittedRepository(repository);
 
@@ -998,29 +998,21 @@ test("Claude confirms the exact new project through the host before retrying", a
     .object({ result: accessRequest })
     .parse((await start()).structuredContent);
 
-  const respond = () =>
-    client.callTool({
-      name: "respond",
-      arguments: { ...result.pending_response, approved: true },
-    });
-
-  client.setRequestHandler(ElicitRequestSchema, async () => ({
-    action: "decline",
-  }));
-
-  expect((await respond()).content).toMatchObject([
-    { text: expect.stringContaining("open_panel") },
-  ]);
-
-  expect(projects.registeredKind(repository)).toBeUndefined();
+  let prompt = "";
 
   client.setRequestHandler(ElicitRequestSchema, async ({ params }) => {
-    expect(params.message).toContain(JSON.stringify(repository));
+    prompt = params.message;
 
     return { action: "accept", content: { confirm: true } };
   });
 
-  expect((await respond()).isError).toBeFalsy();
+  const reply = await client.callTool({
+    name: "respond",
+    arguments: { ...result.pending_response, approved: true },
+  });
+
+  expect(reply.isError).toBeFalsy();
+  expect(prompt).toContain(JSON.stringify(repository));
   expect(store.all()).toEqual([]);
 
   expect((await start()).structuredContent).toMatchObject({

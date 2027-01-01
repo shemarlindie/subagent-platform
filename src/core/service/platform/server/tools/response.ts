@@ -23,15 +23,6 @@ const accessAnswer = z.strictObject({
   approved: z.boolean(),
 });
 
-/** Only project decisions can be forwarded through a host confirmation. */
-export const confirmationRequired = z.object({
-  confirmation_required: z.object({
-    message: z.string(),
-    answer: z.union([accessAnswer, groupAnswer]),
-  }),
-  next_step: z.string(),
-});
-
 const project = groupAnswer.extend({ type: z.literal("project_review") });
 
 const response = z.discriminatedUnion("type", [

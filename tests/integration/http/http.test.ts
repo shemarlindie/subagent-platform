@@ -4,6 +4,10 @@ import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import {
+  ElicitRequestSchema,
+  type ElicitResult,
+} from "@modelcontextprotocol/sdk/types.js";
 import { beforeEach, describe, test, vi, type TestContext } from "vitest";
 
 import { fixtureProvider } from "../../../dev/service/fixture-provider-test-helpers.ts";
@@ -725,16 +729,6 @@ async function changeService(t: TestContext, prefix: string) {
     return body.result;
   };
 
-  const prepareDeletion = async (task_ids: string[]) => {
-    for (const id of task_ids) c.store.save(task(id, "local"));
-
-    const { confirmation } = taskDeletionPreviewSchema.parse(
-      await userTool("local", "app_preview_task_deletion", { task_ids }),
-    );
-
-    return { task_ids, confirmation };
-  };
-
   const connectProxy = async () => {
     const { client } = await proxy(
       t,
@@ -755,7 +749,6 @@ async function changeService(t: TestContext, prefix: string) {
     repository,
     task,
     userTool,
-    prepareDeletion,
     connectProxy,
   };
 }
@@ -932,14 +925,11 @@ test("cancelling a proxy poll leaves later replies pending and other waits activ
   );
 });
 
-test("the proxy reports a committed deletion even if reclaiming space fails", async (t) => {
-  const { c, prepareDeletion, connectProxy } = await changeService(
-    t,
-    "ac-delete-",
-  );
-
+test("chat deletes tasks only once the user confirms and reports those already deleted if it then fails", async (t) => {
+  const { c, task, connectProxy } = await changeService(t, "ac-delete-");
   const client = await connectProxy();
-  const deletion = await prepareDeletion(["first", "second"]);
+  const task_ids = ["first", "second"];
+  for (const id of task_ids) c.store.save(task(id, "local"));
   const db = c.store.database.client;
   const exec = db.exec.bind(db);
 
@@ -949,23 +939,39 @@ test("the proxy reports a committed deletion even if reclaiming space fails", as
     return exec(sql);
   });
 
-  const reply = await client.callTool({
-    name: "app_delete_tasks",
-    arguments: deletion,
-  });
+  let prompt = "";
 
+  const remove = (answer: ElicitResult) => {
+    client.setRequestHandler(ElicitRequestSchema, async ({ params }) => {
+      prompt = params.message;
+
+      return answer;
+    });
+
+    return client.callTool({ name: "delete_tasks", arguments: { task_ids } });
+  };
+
+  const left = () => c.store.all().map(({ id }) => id);
+
+  await remove({ action: "decline" });
+  assert.ok(task_ids.every((id) => prompt.includes(id)));
+  assert.deepEqual(left().sort(), task_ids);
+
+  const reply = await remove({ action: "accept", content: { confirm: true } });
   assert.equal(reply.isError, true);
   assert.deepEqual(reply._meta?.deleted_task_ids, ["first"]);
-
-  assert.deepEqual(
-    c.store.all().map((task) => task.id),
-    ["second"],
-  );
+  assert.deepEqual(left(), ["second"]);
 });
 
 test("a held update wait on the user-tools route returns the new revision when a task is deleted", async (t) => {
-  const { c, prepareDeletion, userTool } = await changeService(t, "ac-wait-");
-  const deletion = await prepareDeletion(["a"]);
+  const { c, task, userTool } = await changeService(t, "ac-wait-");
+  const task_ids = ["a"];
+  c.store.save(task("a", "local"));
+
+  const { confirmation } = taskDeletionPreviewSchema.parse(
+    await userTool("local", "app_preview_task_deletion", { task_ids }),
+  );
+
   const before = c.store.revision("local");
 
   const waiting = userTool("local", "app_wait_for_updates", {
@@ -981,10 +987,13 @@ test("a held update wait on the user-tools route returns the new revision when a
 
   const deleting = Date.now();
 
-  assert.deepEqual(await userTool("local", "app_delete_tasks", deletion), {
-    status: "deleted",
-    deleted_task_ids: ["a"],
-  });
+  assert.deepEqual(
+    await userTool("local", "app_delete_tasks", { task_ids, confirmation }),
+    {
+      status: "deleted",
+      deleted_task_ids: ["a"],
+    },
+  );
 
   const { revision } = (await waiting) as { revision: string };
   // Woken by the deletion, well before its 25 s wait would end.
