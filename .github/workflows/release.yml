@@ -2,8 +2,8 @@ name: Release
 
 # Run by hand on the release branch. See docs/releasing.md for setup.
 # The workflow publishes to npm, tags the commit, and merges final releases.
-# It publishes prereleases under the next tag. Close prerelease pull requests
-# without merging.
+# It publishes prereleases under the next tag, without a pull request, and
+# deletes their branches.
 on:
   workflow_dispatch:
 
@@ -15,8 +15,9 @@ permissions:
   contents: read
 
 jobs:
-  # Checks the release pull request before publishing, so the merge job can
-  # merge it afterwards.
+  # Checks a final release's pull request before publishing, so the merge job can
+  # merge it afterwards. It passes for a prerelease, which has none, because
+  # skipping it would skip every job that needs it.
   pull-request:
     runs-on: ubuntu-latest
     permissions:
@@ -31,6 +32,10 @@ jobs:
       - name: Find the pull request
         id: find
         run: |
+          if [[ "$GITHUB_REF_NAME" == chore/release-v*-* ]]; then
+            echo "Prereleases have no pull request"
+            exit 0
+          fi
           pr=$(gh pr list --base main --head "$GITHUB_REF_NAME" --state open \
             --json number,headRefOid --jq '.[0]')
           if [ -z "$pr" ]; then
@@ -59,6 +64,7 @@ jobs:
       # Listed version published fails until the publish, and the merge job
       # re-runs it.
       - name: Wait for the required checks
+        if: steps.find.outputs.number
         env:
           PR: ${{ steps.find.outputs.number }}
         run: |
@@ -105,7 +111,7 @@ jobs:
             fi
           done
           if git ls-remote --exit-code --tags origin "refs/tags/v${version}" >/dev/null; then
-            echo "v${version} already exists; bump the version first" >&2
+            echo "v${version} is already released. To finish it, re-run the failed jobs in its original run. Otherwise, prepare a new version." >&2
             exit 1
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
@@ -184,8 +190,7 @@ jobs:
             --target "$GITHUB_SHA" --title "v${VERSION}" --notes-file "$RUNNER_TEMP/notes.md" \
             --prerelease="${PRERELEASE}"
 
-  # Installs what users get from the tag: the pinned version and, once the pull
-  # request merges, what main lists.
+  # Installs both plugins from the published tag.
   install:
     needs: publish
     name: Install v${{ needs.publish.outputs.version }} (${{ matrix.os }})
@@ -277,3 +282,16 @@ jobs:
 
       # A merge made with GITHUB_TOKEN doesn't start CI on main.
       - run: gh workflow run ci.yml --ref main
+
+  # Deletes a prerelease's branch once the installs pass. The tag keeps the
+  # commit.
+  delete-branch:
+    needs: [publish, install]
+    if: needs.publish.outputs.prerelease == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${GITHUB_REF_NAME}"
