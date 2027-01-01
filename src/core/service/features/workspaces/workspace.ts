@@ -60,15 +60,22 @@ export class ProjectTargetError extends Error {
   override name = "ProjectTargetError";
 }
 
+const notApproved = {
+  project:
+    "This project was removed or hasn't been approved. Add it to continue.",
+  folderWithoutGit:
+    "Approving a parent folder only covers Git repositories. Add this folder itself to continue.",
+};
+
 /** The access check found no grant for this canonical destination. */
 export class RepositoryNotApproved extends ProjectTargetError {
   override name = "RepositoryNotApproved";
 
   constructor(
     readonly repository: string,
-    message = "Repository outside allowed roots",
+    reason: keyof typeof notApproved = "project",
   ) {
-    super(message);
+    super(notApproved[reason]);
   }
 }
 
@@ -196,10 +203,7 @@ export class Workspaces {
     const root = await gitWorkTreeRoot(actual);
 
     if (!root && !registered) {
-      throw new RepositoryNotApproved(
-        actual,
-        "A parent approval only covers Git repositories.",
-      );
+      throw new RepositoryNotApproved(actual, "folderWithoutGit");
     }
 
     if (root && root !== actual) throw new Error("Use repository root");

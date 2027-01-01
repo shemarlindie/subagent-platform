@@ -12,6 +12,7 @@ import type { Task } from "../../../shared/tasks/model.ts";
 import type { ReadCompletedPaging } from "../../../shared/tasks/read-completed-pages.ts";
 import { projectFixture } from "../../features/projects/projects-test-harness.ts";
 import { Control } from "../../features/tasks/runtime/control.ts";
+import { RepositoryNotApproved } from "../../features/workspaces/workspace.ts";
 import { definitions, withConversation } from "../server/tools.ts";
 import { panelTaskList, resolvePanelContext } from "./panel-context.ts";
 
@@ -253,12 +254,12 @@ test("an unavailable history default does not prevent choosing a different proje
 
   await assert.rejects(
     resolvePanelContext(f.c, "alice", { repository: old }),
-    /outside allowed roots/,
+    RepositoryNotApproved,
   );
 
   await assert.rejects(
     resolvePanelContext(f.c, "alice", { task_id: "old-task" }),
-    /outside allowed roots/,
+    RepositoryNotApproved,
   );
 });
 
@@ -392,7 +393,7 @@ testDirectoryLinks(
 
     await assert.rejects(
       resolvePanelContext(f.c, "alice", { repository: b, host_directory }),
-      /outside allowed roots/,
+      RepositoryNotApproved,
     );
 
     f.seed("selected", b);
@@ -402,7 +403,7 @@ testDirectoryLinks(
         task_id: "selected",
         host_directory,
       }),
-      /outside allowed roots/,
+      RepositoryNotApproved,
     );
 
     f.seed("fallback", a, { conversation_id: "chat-a", revision: "feature" });
@@ -537,7 +538,7 @@ test("an unregistered chat Git root is an add-project candidate without granting
 
   assert.deepEqual(f.projects.list(), []);
 
-  await assert.rejects(f.projects.resolve(repository), /outside allowed roots/);
+  await assert.rejects(f.projects.resolve(repository), RepositoryNotApproved);
 });
 
 test("the task list leaves out read completed tasks unless asked, keeping included, pinned, blocked and newest ones", async (t) => {

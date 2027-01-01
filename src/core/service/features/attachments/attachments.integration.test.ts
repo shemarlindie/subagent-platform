@@ -41,6 +41,7 @@ import {
   until,
 } from "../tasks/runtime/control-test-harness.ts";
 import { startHeldTask } from "../tasks/runtime/turn-checkpoints-test-harness.ts";
+import { RepositoryNotApproved } from "../workspaces/workspace.ts";
 import { uncommittedDiff } from "./diff.ts";
 
 const git = (repo: string, ...args: string[]) =>
@@ -701,7 +702,7 @@ test("steers and queued messages need an approved project and carry their snapsh
     c.send("alice", t.id, "Third", "user", {
       attachments: [{ source: "file", path: "missing.md", summary: "S." }],
     }),
-    /outside allowed roots/,
+    RepositoryNotApproved,
   );
 
   const { repository } = await c.projects.register(repo);
@@ -715,7 +716,7 @@ test("steers and queued messages need an approved project and carry their snapsh
 
   await assert.rejects(
     c.send("alice", t.id, "Third", "user", { attachments: [note("C")] }),
-    /outside allowed roots/,
+    RepositoryNotApproved,
   );
 
   c.attachments.prepare = prepare;

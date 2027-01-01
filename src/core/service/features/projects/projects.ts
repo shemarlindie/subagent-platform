@@ -425,12 +425,7 @@ export class Projects {
   private assertApproved(actual: string, inheritedFrom?: string) {
     const approved = this.grant(actual, inheritedFrom);
 
-    if (!approved) {
-      throw new RepositoryNotApproved(
-        actual,
-        "Repository outside allowed roots (register this repository or approve its parent)",
-      );
-    }
+    if (!approved) throw new RepositoryNotApproved(actual);
 
     return approved.revision ?? approved.path;
   }

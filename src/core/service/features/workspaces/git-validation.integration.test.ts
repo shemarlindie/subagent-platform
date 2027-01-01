@@ -23,7 +23,7 @@ import {
   gitState,
   gitWorkTreeRoot,
 } from "./git.ts";
-import { Workspaces } from "./workspace.ts";
+import { RepositoryNotApproved, Workspaces } from "./workspace.ts";
 
 vi.mock("node:fs/promises", { spy: true });
 
@@ -126,10 +126,7 @@ test("an unapproved root is rejected before running Git", async () => {
   const pidFile = await stalledGit();
   const workspaces = new Workspaces(join(directory, "workspaces"), []);
 
-  await assert.rejects(
-    workspaces.repository(directory),
-    /outside allowed roots/,
-  );
+  await assert.rejects(workspaces.repository(directory), RepositoryNotApproved);
 
   await assert.rejects(readFile(pidFile), { code: "ENOENT" });
 });
