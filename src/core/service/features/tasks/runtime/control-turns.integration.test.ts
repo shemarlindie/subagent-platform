@@ -521,7 +521,7 @@ test("cancelled queued input rejects promptly without bypassing the active permi
 
   assert.throws(
     () => c.input("alice", task.id, first.id, true),
-    /isn't waiting/,
+    /no longer waiting/,
   );
 
   c.input("alice", task.id, pendingInput(store, task.id).id, false);

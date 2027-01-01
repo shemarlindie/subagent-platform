@@ -21,7 +21,7 @@ type PendingRequest = NonNullable<Task["pending_input"]>;
 
 /** Why an answer fails when it doesn't fit what the task waits for. */
 export const UNEXPECTED_ANSWER =
-  "The task isn't waiting for this answer. Check its current request.";
+  "The task is no longer waiting for the answer.";
 
 /** Release the input shown to the user. */
 export function clearPendingInput(task: Task) {
