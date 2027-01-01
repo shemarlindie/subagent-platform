@@ -3,6 +3,7 @@ import { z } from "zod";
 import { MISSING_CHECKOUTS } from "../../../../shared/projects/project-key.ts";
 import { roles, statuses } from "../../../../shared/tasks/model.ts";
 import { taskSummary } from "../../../../shared/tasks/task-list.ts";
+import { attentionSummary } from "../../../features/tasks/conversation/attention.ts";
 import { countTasks } from "../../../features/tasks/storage/task-counts.ts";
 import {
   compactTasks,
@@ -30,10 +31,10 @@ const listInput = taskListInput.extend({
     .describe("Whether the user has unread activity in the task."),
   pinned: z.boolean().optional(),
   mode: z
-    .enum(["summaries", "compact", "counts"])
+    .enum(["summaries", "compact", "counts", "attention"])
     .optional()
     .describe(
-      "summaries (default) adds progress and reply excerpts. compact lists only what identifies each task, when it last changed and what needs attention. counts returns the total and the number of tasks by status and archive state, without empty groups.",
+      "summaries (default) adds progress and reply excerpts. compact lists only what identifies each task, when it last changed and what needs attention. counts returns the total and the number of tasks by status and archive state, without empty groups. attention lists what needs the user, then what they missed.",
     ),
   limit: z
     .number()
@@ -72,6 +73,22 @@ export const listTasksTool = ({ c, owner }: ToolContext) =>
 
       if (mode === "counts") {
         return { scope, ...countTasks(c.store, owner, filters) };
+      }
+
+      if (mode === "attention") {
+        if (!filters.conversation && conversation_id !== null) {
+          throw new Error(
+            "This chat's ID is unknown, so its tasks can't be summarized.",
+          );
+        }
+
+        return {
+          scope,
+          covers: filters.conversation
+            ? "Only this chat. If the user asked about the whole project, tell them that."
+            : undefined,
+          ...attentionSummary(c, owner, filters, limit ?? PAGE_SIZE),
+        };
       }
 
       const summaries = (matching: TaskFilters) =>
