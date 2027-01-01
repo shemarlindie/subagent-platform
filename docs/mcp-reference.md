@@ -47,20 +47,16 @@ for one task. Only you can turn off a sandbox enabled in settings. See
 
 ### Waiting for tasks
 
-`wait_for_tasks` follows every task in a chat. It returns when one finishes,
-fails, stops, needs an answer or permission, or waits for a rate limit.
-`changed` gives each task's `kind` and `reason`, and a rate limit adds
-`resets_at` when the worker reports it.
+Each `wait_for_tasks` result has a `marker`. Pass it to the next call to get
+what changed since, including between calls. A first call without `marker`
+returns unread replies and tasks that can't go on. Waiting marks nothing as
+read.
 
-Pass the returned `marker` to the next call to get each change once, including
-changes between calls. A first call without `marker` returns unread replies and
-tasks that can't go on. Waiting marks nothing as read.
-
-A call returns an empty `changed` after 50 seconds. In an interactive Claude
-Code chat, the proxy answers with an
+A call lasts up to 50 seconds. In an interactive Claude Code chat, the proxy
+answers with an
 [MCP task](https://code.claude.com/docs/en/mcp#mcp-tasks-that-run-on-the-server)
-that lasts until something changes, and the result wakes the chat. The wait ends
-when Claude Code closes.
+that lasts until something changes or Claude Code closes, and the result wakes
+the chat.
 
 ### Worker plans
 
@@ -249,7 +245,7 @@ the caller and returns the saved path. See
 Server instructions give the delegation workflow. The `wait_for_tasks`
 description covers waiting, and the `list_messages` description carries the
 [supervision protocol](../src/core/shared/tasks/conversation/parent-protocol.ts)
-on decisions and completion. Each rule appears once in what the model sees.
+on decisions and completion.
 
 Tool descriptions own each tool's contract, because hosts can drop server
 instructions. The delegation skill covers the judgment calls the tools leave to

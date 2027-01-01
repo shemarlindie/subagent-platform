@@ -7,12 +7,12 @@ import {
   stopped,
 } from "../../../../shared/tasks/task-status.ts";
 import type { Control } from "../runtime/control.ts";
-import { waitingOn } from "./attention.ts";
+import { snippet, waitingOn } from "./attention.ts";
 import { MAX_MESSAGE_WAIT_SECONDS } from "./message-poll.ts";
-import { waitForChange } from "./updates.ts";
+import { waitForStore } from "./updates.ts";
 
-/** A restart can interrupt a turn without a `task.turn_ended`. */
-const ENDED = ["task.turn_ended", "task.failed", "task.interrupted"];
+/** Recorded when a task has no work left, such as a queued message or subagents. */
+const ENDED = ["task.completed", "task.failed", "task.interrupted"];
 const ASKED = "agent.input_required";
 
 const rateLimited = (e: Event) =>
@@ -24,14 +24,24 @@ const rateLimited = (e: Event) =>
  */
 export const markerPattern = /^\d+(:[\w-]+)*$/;
 
-/** The rate limit a running task waits on, if any. */
-function rateLimit(c: Control, task: Task) {
-  if (task.status !== "running") return;
+/** The rate limit a running task waits on, if it started after `cursor`. */
+function rateLimit(c: Control, task: Task, cursor: number) {
+  if (task.status !== "running") return undefined;
   const events = c.store.recentEvents(task.id, task.owner);
-  if (currentActivityStatus(events).text !== RATE_LIMIT_WAIT) return;
+  if (currentActivityStatus(events).text !== RATE_LIMIT_WAIT) return undefined;
 
-  return events.findLast(rateLimited);
+  const limit = events.findLast(rateLimited);
+  if (!limit || limit.id <= cursor) return undefined;
+  const resetsAt = limit.presentation?.resetsAt;
+
+  return {
+    kind: "rate_limit",
+    reason: RATE_LIMIT_WAIT,
+    ...(resetsAt && { resets_at: new Date(resetsAt * 1000).toISOString() }),
+  };
 }
+
+const busy = (task: Task) => busyStatuses.includes(task.status);
 
 /**
  * What changed in a chat's tasks after `marker`. Without one, these are the
@@ -45,16 +55,20 @@ function readChanges(
 ) {
   const { store } = c;
   const [after, ...reviews] = marker?.split(":") ?? [];
-  const cursor = after === undefined ? undefined : Number(after);
+  const cursor = Number(after ?? 0);
 
-  const unread = new Set(
-    cursor === undefined
-      ? c.pendingUpdates.pending(owner, conversation).map((e) => e.id)
-      : [],
-  );
+  // By task, where the newest one wins.
+  const unread = marker
+    ? undefined
+    : new Map(
+        c.pendingUpdates
+          .pending(owner, conversation)
+          .filter((e) => e.type === "agent.reply")
+          .map((e) => [e.task_id, e]),
+      );
 
   const since = (task: Task, types: string[]) =>
-    cursor === undefined || !!store.nextEventOfType(task.id, cursor, types);
+    !marker || !!store.nextEventOfType(task.id, cursor, types);
 
   const change = (task: Task, event?: Event) => {
     const reply = replyFrom(event);
@@ -68,28 +82,20 @@ function readChanges(
       return isNew ? held : undefined;
     }
 
-    if (event && reply) {
-      const isNew =
-        cursor === undefined ? unread.has(event.id) : event.id > cursor;
-
-      if (isNew) return { kind: "finished", reason: reply.recap ?? reply.text };
-    }
+    const limit = rateLimit(c, task, cursor);
+    if (limit) return limit;
+    const missed = unread?.get(task.id);
+    if (busy(task) || !(marker ? since(task, ENDED) : missed)) return undefined;
 
     if (stopped(task)) {
-      return cursor !== undefined && since(task, ENDED)
-        ? { kind: "stopped", reason: "The worker was stopped." }
-        : undefined;
+      return { kind: "stopped", reason: "The worker was stopped." };
     }
 
-    const limit = rateLimit(c, task);
-    if (!limit || limit.id <= (cursor ?? 0)) return undefined;
-    const resetsAt = limit.presentation?.resetsAt;
+    const news = replyFrom(missed) ?? reply;
 
-    return {
-      kind: "rate_limit",
-      reason: RATE_LIMIT_WAIT,
-      ...(resetsAt && { resets_at: new Date(resetsAt * 1000).toISOString() }),
-    };
+    return (
+      news && { kind: "finished", reason: snippet(news.recap ?? news.text) }
+    );
   };
 
   const entries = store.list(owner, { conversation, archived: "exclude" });
@@ -100,8 +106,7 @@ function readChanges(
 
       return found ? [{ id: task.id, title: task.title, ...found }] : [];
     }),
-    running: entries.filter(({ task }) => busyStatuses.includes(task.status))
-      .length,
+    running: entries.filter(({ task }) => busy(task)).length,
     marker: [
       store.lastEventId(),
       ...entries.flatMap(({ task }) => task.project_review?.id ?? []),
@@ -112,9 +117,9 @@ function readChanges(
 export type TaskChanges = ReturnType<typeof readChanges>;
 
 /**
- * Waits until one of a chat's tasks ends its turn or can't go on, and returns
- * what changed after `marker`. Returns at once when nothing is running, and
- * empty when the wait runs out.
+ * Waits until one of a chat's tasks ends or can't go on, and returns what
+ * changed after `marker`. Returns at once when nothing is running, and empty
+ * when the wait runs out.
  */
 export async function waitForTasks(
   c: Control,
@@ -126,33 +131,19 @@ export async function waitForTasks(
   const result = readChanges(c, owner, conversation, marker);
   if (result.changed.length || !result.running) return result;
 
-  const { store } = c;
-  const changed = new AbortController();
+  const wakes = (event: Event) =>
+    (event.type === ASKED ||
+      ENDED.includes(event.type) ||
+      rateLimited(event)) &&
+    c.store.find(event.task_id, owner)?.conversation_id === conversation;
 
-  const onEvent = (event: Event, eventOwner: string) => {
-    if (
-      eventOwner === owner &&
-      (event.type === ASKED ||
-        ENDED.includes(event.type) ||
-        rateLimited(event)) &&
-      store.find(event.task_id, owner)?.conversation_id === conversation
-    ) {
-      changed.abort();
-    }
-  };
-
-  // The read and subscription are synchronous, so no event falls between them.
-  store.bus.on("event", onEvent);
-
-  try {
-    await waitForChange(
-      MAX_MESSAGE_WAIT_SECONDS * 1000,
-      changed.signal,
-      signal,
-    );
-  } finally {
-    store.bus.off("event", onEvent);
-  }
+  await waitForStore(
+    c.store,
+    owner,
+    MAX_MESSAGE_WAIT_SECONDS * 1000,
+    { event: wakes },
+    signal,
+  );
 
   return readChanges(c, owner, conversation, result.marker);
 }
