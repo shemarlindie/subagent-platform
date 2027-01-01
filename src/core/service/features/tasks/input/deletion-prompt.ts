@@ -1,24 +1,41 @@
+import cliTruncate from "cli-truncate";
+
 import type {
   TaskDeletionPreview,
   TaskDeletionTarget,
 } from "../../../../shared/tasks/deletion-contract.ts";
 
-/** Keeps the ID and any warning ahead of the title, which can be long. */
+/**
+ * Shortens the title so Claude Code still shows what is deleted. Its prompt fits
+ * 74 columns of text in an 80-column terminal.
+ */
 function taskLine(target: TaskDeletionTarget) {
-  const kept = target.retainedWorktree;
+  const { pending, retainedWorktree: kept } = target;
 
-  return [
-    "- " + target.id,
-    target.worktreeWarning,
-    JSON.stringify(target.title),
-    target.pending && "pending work",
-    target.worktree && "worktree",
-    target.branch && "branch",
+  const title = cliTruncate(JSON.stringify(target.title), 26, {
+    truncationCharacter: '…"',
+  });
+
+  const worktree = target.worktreeWarning
+    ? "worktree (may be in use)"
+    : "worktree";
+
+  const deleted = [target.branch && "branch", target.worktree && worktree]
+    .filter(Boolean)
+    .join(" and ");
+
+  const effects = [
+    pending?.turn && "stops its turn",
+    deleted && `deletes ${deleted}`,
+    pending?.queued.length && "discards queued messages",
     kept &&
       `keeps ${[kept.worktree, kept.branch].filter(Boolean).join(" and ")}, which can't be verified`,
+    target.id,
   ]
     .filter(Boolean)
     .join(", ");
+
+  return `- ${title}: ${effects}`;
 }
 
 /**
@@ -50,6 +67,6 @@ export function deletionPrompt({
         confirmation,
       },
     },
-    next_step: "Nothing was deleted.",
+    next_step: "Nothing was deleted. Don't ask again unless the user wants to.",
   };
 }

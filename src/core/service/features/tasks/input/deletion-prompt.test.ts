@@ -3,23 +3,30 @@ import { expect, test } from "vitest";
 import { deletionPrompt } from "./deletion-prompt.ts";
 
 test("what matters most in the prompt fits a terminal's width", () => {
-  const id = "task_5a68d537-4820-4c3d-b5d6-dc946bae68ad";
-
   const { message } = deletionPrompt({
     includeSession: true,
     sessionDeletion: { available: true },
     confirmation: "reviewed",
     tasks: [
       {
-        id,
-        title: "Long title ".repeat(10),
+        id: "task_1",
+        title: 'Review "start" and "stop" logs',
         repository: "/repo",
         worktree: "/worktrees/busy",
+        branch: "agent/busy",
+        pending: { turn: true, queued: ["Then run the tests"] },
+      },
+      {
+        id: "task_2",
+        title: "Long title ".repeat(10),
+        repository: "/repo",
+        worktree: "/worktrees/crashed",
+        branch: "agent/crashed",
         worktreeWarning:
           "Codex exited unexpectedly. A command may still be running in this worktree.",
       },
       {
-        id: "task_2",
+        id: "task_3",
         title: "Moved",
         repository: "/repo",
         retainedWorktree: { worktree: "/elsewhere", branch: "agent/moved" },
@@ -27,14 +34,12 @@ test("what matters most in the prompt fits a terminal's width", () => {
     ],
   }).confirmation_required;
 
-  const [summary, lost, moved] = message
+  const [summary, busy, crashed, moved] = message
     .split("\n")
-    .map((line) => line.slice(0, 110));
+    .map((line) => line.slice(0, 74));
 
-  expect(summary).toMatch(
-    /2 tasks, worker and child sessions.*branches, uncommitted worktree changes/,
-  );
-
-  expect(lost).toMatch(new RegExp(`${id}.*may still be running`));
+  expect(summary).toMatch(/3 tasks, worker and child sessions, pending work/);
+  expect(busy).toContain("stops its turn, deletes branch and worktree");
+  expect(crashed).toContain("deletes branch and worktree (may be in use)");
   expect(moved).toContain("keeps /elsewhere and agent/moved");
 });
