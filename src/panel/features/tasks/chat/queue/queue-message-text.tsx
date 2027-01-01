@@ -1,13 +1,13 @@
 import { memo, useRef } from "react";
 
 import { slashCommand } from "../../../../../core/shared/tasks/conversation/commands.ts";
-import type { QueuedMessage } from "../../../../../core/shared/tasks/model.ts";
+import type { TaskMessage } from "../../../../../core/shared/tasks/model.ts";
 import { useClampOverflow } from "../../../../shared/components/clamped-text/use-clamp-overflow.ts";
 import { TooltipWrapper } from "../../../../shared/components/tooltip.tsx";
 import { CommandText } from "../../shared/command-text.tsx";
 
 type QueueMessageTextProps = {
-  message: string | QueuedMessage;
+  message: TaskMessage & { recorded?: boolean };
   front?: boolean;
   className?: string;
 };
@@ -22,28 +22,25 @@ export const QueueMessageText = memo(function QueueMessageText({
   front,
   className,
 }: QueueMessageTextProps) {
-  const text = typeof message === "string" ? message : message.message;
+  const text = message.message;
 
-  const content =
-    typeof message === "string" ? (
-      text
-    ) : (
-      <>
-        {message.from === "parent" && (
-          <span className="chat-queue-sender">Parent agent · </span>
-        )}
-        {front && message.recorded && slashCommand(text) && (
-          <span className="chat-queue-note">Runs next · </span>
-        )}
-        <CommandText text={text} />
-        {message.attachment_titles?.length ? (
-          <small className="chat-queue-note">
-            {" "}
-            · {message.attachment_titles.join(", ")}
-          </small>
-        ) : null}
-      </>
-    );
+  const content = (
+    <>
+      {message.from === "parent" && (
+        <span className="chat-queue-sender">Parent agent · </span>
+      )}
+      {front && message.recorded && slashCommand(text) && (
+        <span className="chat-queue-note">Runs next · </span>
+      )}
+      <CommandText text={text} />
+      {message.attachment_titles?.length ? (
+        <small className="chat-queue-note">
+          {" "}
+          · {message.attachment_titles.join(", ")}
+        </small>
+      ) : null}
+    </>
+  );
 
   const ref = useRef<HTMLParagraphElement>(null);
   const overflowing = useClampOverflow(ref, true, content);

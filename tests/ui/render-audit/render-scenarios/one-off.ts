@@ -86,7 +86,7 @@ export const oneOffScenarios: Scenario[] = [
       await user.click(screen.getByRole("textbox", { name: "Message" }));
       await user.paste("Also check the refresh token.");
     },
-    change: ({ user }) => user.keyboard("{Enter}"),
+    change: ({ user }) => user.keyboard("{Control>}{Enter}{/Control}"),
   },
   {
     label: "Reorder a queued message",

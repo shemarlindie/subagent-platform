@@ -13,6 +13,10 @@ import {
   type Task,
   type TaskMessage,
 } from "../../../../shared/tasks/model.ts";
+import {
+  checkDelivery,
+  type QueuePlacement,
+} from "../../../../shared/tasks/queue-state.ts";
 import { logError, logEvent } from "../../../platform/logging/logger.ts";
 import { Attachments } from "../../attachments/attachments.ts";
 import { moveLegacyAttachments } from "../../attachments/legacy-folder.ts";
@@ -46,6 +50,7 @@ import { ProjectReviews } from "./project-reviews.ts";
 import { QueueWaits } from "./queue-wait.ts";
 import {
   advanceQueue,
+  checkQueueResume,
   clearQueuedMessages,
   commitQueue,
   editQueuedMessage,
@@ -53,7 +58,6 @@ import {
   moveQueuedMessage,
   restoreQueuedMessages,
   steerQueuedMessage,
-  type QueuePlacement,
 } from "./queue.ts";
 import { acceptSend, followUpHeld } from "./send-acceptance.ts";
 import { refuseAttachedCommand, sendAttached } from "./send-attachments.ts";
@@ -63,7 +67,7 @@ import {
   type SendOptions,
   type SentMessage,
 } from "./send-requests.ts";
-import { decideDelivery, uncertainSteer } from "./steer-delivery.ts";
+import { decideDelivery } from "./steer-delivery.ts";
 import { TaskArchives } from "./task-archive.ts";
 import { TaskChanges } from "./task-changes.ts";
 import {
@@ -815,9 +819,7 @@ export class Control {
 
     if (a?.abort.signal.aborted) throw new Error("Task was interrupted.");
 
-    if (uncertainSteer(t)) {
-      throw new Error("Resolve the earlier message first.");
-    }
+    checkDelivery(t.queue);
 
     const commands = this.runsCommands(t);
     const m = steerQueuedMessage(this.store, t, messageId, !!a, commands);
@@ -872,30 +874,20 @@ export class Control {
     await checkCommand(read.provider, read.task, message);
   }
 
-  /** Moves a queued message to `index`, behind steers the worker already has. */
+  /** Moves a queued message to `index` and returns where it was. */
   moveQueued(owner: string, id: string, messageId: string, index: number) {
     const t = this.executionTask(owner, id);
-    moveQueuedMessage(this.store, t, messageId, index);
+    const from = moveQueuedMessage(this.store, t, messageId, index);
 
-    return t;
+    return { task: t, from };
   }
 
-  /** Removes a queued message; the parent agent can remove only its own. */
-  removeQueued(owner: string, id: string, messageId: string, by: Sender) {
-    return this.clearQueue(owner, id, messageId, by);
-  }
-
-  /** Removes the listed queued messages, or every one without a list. */
-  clearQueue(
-    owner: string,
-    id: string,
-    messages?: string | readonly string[],
-    by?: Sender,
-  ) {
+  /** Removes the listed queued messages and returns where to restore them. */
+  removeQueued(owner: string, id: string, messageIds: readonly string[]) {
     const t = this.executionTask(owner, id);
-    clearQueuedMessages(this.store, t, messages, by);
+    const removed = clearQueuedMessages(this.store, t, messageIds);
 
-    return t;
+    return { task: t, removed };
   }
 
   /** Wait for every requested stop, even if one fails. Deletion keeps queues until cleanup succeeds. */
@@ -908,18 +900,19 @@ export class Control {
     if (failed) throw failed.reason;
   }
 
-  /**
-   * Puts removed queued messages back, for the user's undo. A task that isn't
-   * busy keeps them paused, and an archived task returns to the lists.
-   */
+  /** Puts removed queued messages back and returns the IDs of those it did. */
   restoreQueued(owner: string, id: string, placements: QueuePlacement[]) {
     const t = this.executionTask(owner, id);
 
-    restoreQueuedMessages(this.store, t, placements, this.busy(t), () =>
-      this.archives.records.unarchive(t),
+    const restored = restoreQueuedMessages(
+      this.store,
+      t,
+      placements,
+      this.busy(t),
+      () => this.archives.records.unarchive(t),
     );
 
-    return t;
+    return { task: t, restored };
   }
 
   resolveSteer(
@@ -946,13 +939,11 @@ export class Control {
     return t;
   }
 
+  /** Resumes a paused queue, unless its next turn couldn't run. */
   resumeQueue(owner: string, id: string) {
     const t = this.executionTask(owner, id);
 
-    if (uncertainSteer(t)) {
-      throw new Error("Resolve the earlier message first.");
-    }
-
+    checkQueueResume(t, this.approved(t));
     commitQueue(this.store, t, () => this.advanceQueue(t));
 
     return t;
@@ -960,6 +951,7 @@ export class Control {
 
   private advanceQueue(t: Task) {
     if (advanceQueue(this.store, t, this.busy(t), this.runsCommands(t))) {
+      this.archives.records.unarchive(t);
       this.store.database.afterCommit(() => this.startQueued(t, "resume"));
     }
   }

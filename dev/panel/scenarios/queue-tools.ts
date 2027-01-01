@@ -6,66 +6,60 @@ import type {
   Task,
   TaskMessage,
 } from "../../../src/core/shared/tasks/model.ts";
+import {
+  removableMessages,
+  restorableMessages,
+  withMessageAt,
+  type QueuePlacement,
+} from "../../../src/core/shared/tasks/queue-state.ts";
 import { composerMode } from "../../../src/panel/features/tasks/chat/chat-model.ts";
 
 /** Queue tools the browser fixtures answer by changing the task in memory. */
 export const PREVIEW_QUEUE_TOOLS = [
   "app_send_message",
   "app_resolve_steer_delivery",
-  "app_steer_queued_message",
-  "app_edit_queued_message",
-  "app_move_queued_message",
-  "app_remove_queued_message",
-  "app_clear_queue",
-  "app_restore_queued_messages",
+  "steer_queued_message",
+  "edit_queued_message",
+  "move_queued_message",
+  "remove_queued_messages",
+  "restore_queued_messages",
 ];
 
 /** Removed messages by ID, standing in for the rows the service keeps. */
 const removed = new Map<string, QueuedMessage>();
 
 /** Removes queued messages, remembering them for undo. */
-function removeQueued(task: Task, gone: QueuedMessage[]) {
-  for (const m of gone) removed.set(m.id, { ...m });
-  task.queue = task.queue.filter((m) => !gone.includes(m));
+function removeQueued(task: Task, args: Record<string, unknown>) {
+  const { messages, placements } = removableMessages(
+    task.queue,
+    args.message_ids as string[],
+  );
+
+  for (const m of messages) removed.set(m.id, m);
+  task.queue = task.queue.filter((m) => !messages.includes(m));
   if (!task.queue.length) delete task.queue_paused;
+
+  return { ...task, removed: placements };
 }
 
 /** Puts removed messages back at their places, as the service does. */
 function restoreQueued(task: Task, args: Record<string, unknown>) {
-  const placements = (args.messages as { message_id: string; index: number }[])
-    .flatMap(({ message_id: id, index }) => {
-      const m = removed.get(id);
+  const restoring = restorableMessages(
+    removed,
+    args.messages as QueuePlacement[],
+  );
 
-      const queued = [...task.queue, ...task.pending_steers].some(
-        (q) => q.id === id,
-      );
+  checkWaitingLimit(task, restoring.length);
 
-      return m && !queued ? [{ id, m, index }] : [];
-    })
-    .toSorted((a, b) => a.index - b.index);
-
-  checkWaitingLimit(task, placements.length);
-
-  for (const { id, m, index } of placements) {
-    const first = task.queue.filter((q) => q.recorded).length;
-
-    task.queue.splice(
-      m.recorded
-        ? Math.min(index, first)
-        : Math.min(Math.max(index, first), task.queue.length),
-      0,
-      m,
-    );
-
-    removed.delete(id);
+  for (const { m, index } of restoring) {
+    task.queue = withMessageAt(task.queue, m, index);
+    removed.delete(m.id);
   }
 
   // The preview never runs a turn, so an idle task's queue stays paused.
-  if (placements.length && composerMode(task) === "idle") {
-    task.queue_paused = true;
-  }
+  if (composerMode(task) === "idle") task.queue_paused = true;
 
-  return task;
+  return { ...task, restored: restoring.map(({ m }) => m.id) };
 }
 
 /**
@@ -82,19 +76,8 @@ export function previewQueueTool(
 ) {
   if (!task) throw new Error("Task not found");
   if (name === "app_send_message") return previewSend(task, args);
-
-  if (name === "app_restore_queued_messages") return restoreQueued(task, args);
-
-  if (name === "app_clear_queue") {
-    const ids = args.message_ids as string[] | undefined;
-
-    removeQueued(
-      task,
-      task.queue.filter((m) => !ids || ids.includes(m.id)),
-    );
-
-    return task;
-  }
+  if (name === "restore_queued_messages") return restoreQueued(task, args);
+  if (name === "remove_queued_messages") return removeQueued(task, args);
 
   const message = task.queue.find((m) => m.id === args.message_id);
   if (!message) throw new Error("That message is no longer queued.");
@@ -109,7 +92,7 @@ export function previewQueueTool(
     return task;
   }
 
-  if (name === "app_steer_queued_message") {
+  if (name === "steer_queued_message") {
     if (message.recorded) {
       throw new Error("That steer has already been sent to the worker.");
     }
@@ -123,34 +106,24 @@ export function previewQueueTool(
     task.queue = task.queue.filter((m) => m !== message);
     if (!task.queue.length) delete task.queue_paused;
 
-    task.pending_steers.push({
-      id: message.id,
-      message: message.message,
-      from: message.from,
-    });
-  } else if (name === "app_edit_queued_message") {
+    const { delivery, recorded, ...steer } = message;
+    task.pending_steers = [...task.pending_steers, steer];
+  } else if (name === "edit_queued_message") {
     if (message.recorded) {
       throw new Error("A steer the worker already has can't be edited.");
     }
 
     message.message = String(args.message);
-  } else if (name === "app_move_queued_message") {
+  } else {
     if (message.recorded) {
       throw new Error("A steer the worker already has stays at the front.");
     }
 
+    const previous_index = task.queue.indexOf(message);
     const rest = task.queue.filter((m) => m !== message);
-    const first = rest.filter((m) => m.recorded).length;
+    task.queue = withMessageAt(rest, message, Number(args.index));
 
-    rest.splice(
-      Math.min(Math.max(Number(args.index), first), rest.length),
-      0,
-      message,
-    );
-
-    task.queue = rest;
-  } else {
-    removeQueued(task, [message]);
+    return { ...task, previous_index };
   }
 
   return task;
@@ -186,8 +159,12 @@ function previewSend(task: Task, args: Record<string, unknown>) {
     from: "user",
   };
 
-  if (delivery === "queue") task.queue.push({ ...message, delivery });
-  else task.pending_steers.push(message);
+  // Fixture tasks can share their empty lists, so replace them.
+  if (delivery === "queue") {
+    task.queue = [...task.queue, { ...message, delivery }];
+  } else {
+    task.pending_steers = [...task.pending_steers, message];
+  }
 
   return {
     message_id: message.id,

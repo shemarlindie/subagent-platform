@@ -158,6 +158,15 @@ export class MessageStore {
     );
   }
 
+  /** Whether the task ever had this message, wherever it is now. */
+  has(taskId: string, messageId: string) {
+    return !!this.orm
+      .select({ id: taskMessages.message_id })
+      .from(taskMessages)
+      .where(this.row(taskId, messageId))
+      .get();
+  }
+
   /** The next position after a task's messages in `state`. */
   private next(taskId: string, state: MessageRow["state"]) {
     const last = this.orm
@@ -280,7 +289,7 @@ export class MessageStore {
     return { message_id, fingerprint, state };
   }
 
-  /** Takes messages out of the queue, keeping them for the user's undo. */
+  /** Takes messages out of the queue, keeping them so they can go back. */
   remove(taskId: string, messages: readonly TaskMessage[]) {
     let position = this.next(taskId, "removed");
 

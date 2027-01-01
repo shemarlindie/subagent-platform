@@ -120,11 +120,11 @@ task's message box:
   now** stops the turn to send pending steers. If the worker finishes first,
   they move to the front of the queue with their text and order fixed.
 - Messages queue while the worker waits for your answer or permission. You can
-  edit, reorder or remove queued messages. The
-  [10-message limit](mcp-reference.md#waiting-message-limit) includes pending
-  steers.
-- Interrupting a task pauses its queue. Choose **Resume**, or send another
-  message.
+  edit, reorder or remove queued messages in the Codex panel, or ask in chat in
+  either app. The [10-message limit](mcp-reference.md#waiting-message-limit)
+  includes pending steers.
+- Interrupting a task pauses its queue. Choose **Resume**, ask in chat, or send
+  another message.
 - Changing an idle task's [cost limit](configuration.md#cost-limits) doesn't
   restart it. Send a follow-up or ask Claude Code to continue.
 

@@ -1,6 +1,7 @@
 import { act } from "@testing-library/react";
 import { vi, type TestContext } from "vitest";
 
+import { previewQueueTool } from "../../../dev/panel/scenarios/queue-tools.ts";
 import type { MessageAttachment } from "../../../src/core/shared/attachments/model.ts";
 import { decodeEventEnvelope } from "../../../src/core/shared/events/decode.ts";
 import {
@@ -195,44 +196,24 @@ const COMMANDS = [
 
 /** Serves the tools the scenarios' actions call, changing the data as the service would. */
 function serveActions(transport: FakeTransport) {
-  const edit = (id: unknown, change: (task: Task) => Partial<Task>) => {
+  /** The preview tool changes the task it gets, so it works on a copy. */
+  const queueTool = (name: string) => (args: Record<string, unknown>) => {
     transport.tasks = transport.tasks.map((task) =>
-      task.id === id ? { ...task, ...change(task) } : task,
+      task.id === args.task_id ? { ...task } : task,
     );
 
-    return transport.tasks.find((task) => task.id === id);
+    const task = transport.tasks.find(({ id }) => id === args.task_id);
+
+    return previewQueueTool(task, name, args);
   };
 
   transport.handlers = {
     app_list_commands: () => ({ commands: COMMANDS }),
     app_record_timing: () => ({}),
-    app_send_message: (args) => {
-      edit(args.task_id, (task) => ({
-        queue: [
-          ...task.queue,
-          {
-            id: `q${task.queue.length + 1}`,
-            message: String(args.message),
-            from: "user",
-            delivery: "queue",
-          },
-        ],
-      }));
-
-      return {};
-    },
-    app_move_queued_message: (args) =>
-      edit(args.task_id, ({ queue }) => {
-        const moved = queue.filter(({ id }) => id !== args.message_id);
-        const message = queue.find(({ id }) => id === args.message_id);
-        if (message) moved.splice(Number(args.index), 0, message);
-
-        return { queue: moved };
-      }),
-    app_remove_queued_message: (args) =>
-      edit(args.task_id, ({ queue }) => ({
-        queue: queue.filter(({ id }) => id !== args.message_id),
-      })),
+    app_send_message: queueTool("app_send_message"),
+    move_queued_message: queueTool("move_queued_message"),
+    remove_queued_messages: queueTool("remove_queued_messages"),
+    restore_queued_messages: queueTool("restore_queued_messages"),
   };
 }
 

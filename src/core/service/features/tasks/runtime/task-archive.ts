@@ -6,7 +6,8 @@ import {
   type ArchiveSkipReason,
 } from "../../../../shared/tasks/archive.ts";
 import { replyExcerpt } from "../../../../shared/tasks/conversation/reply.ts";
-import type { Task } from "../../../../shared/tasks/model.ts";
+import type { QueuedMessage, Task } from "../../../../shared/tasks/model.ts";
+import type { QueuePlacement } from "../../../../shared/tasks/queue-state.ts";
 import { logError } from "../../../platform/logging/logger.ts";
 import { ArchiveStore } from "../storage/archive-store.ts";
 import {
@@ -15,16 +16,16 @@ import {
   worktreeToClean,
 } from "./archive-cleanup.ts";
 import type { Control } from "./control.ts";
-import { clearQueuedMessages, commitQueue, queueSnapshot } from "./queue.ts";
+import { clearQueuedMessages, commitQueue } from "./queue.ts";
 import { decideDelivery } from "./steer-delivery.ts";
 import { TaskChanges } from "./task-changes.ts";
 
 type StoppedWork = { turn: number; waiting: Map<string, string> };
 
-/** The messages a stop removed from a task's queue, in order, with long text cut. */
+/** The messages a stop removed from a task's queue and their places, with long text cut. */
 type RemovedMessages = {
   task_id: string;
-  messages: ReturnType<typeof queueSnapshot>["queue"];
+  messages: (QueuePlacement & Pick<QueuedMessage, "message" | "from">)[];
 };
 
 /** How long a result waits for provider sessions, which update one at a time. */
@@ -205,9 +206,11 @@ export class TaskArchives {
       });
     }
 
-    const messages = queueSnapshot(task).queue.map((m) => ({
-      ...m,
-      message: replyExcerpt(m.message, 200),
+    const messages = task.queue.map(({ id, message, from }, index) => ({
+      message_id: id,
+      index,
+      message: replyExcerpt(message, 200),
+      from,
     }));
 
     if (messages.length) removed.push({ task_id: task.id, messages });

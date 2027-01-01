@@ -3,12 +3,19 @@ import { checkWaitingLimit } from "../../../../shared/tasks/conversation/waiting
 import {
   busyStatuses,
   type QueuedMessage,
-  type Sender,
   type Task,
   type TaskMessage,
 } from "../../../../shared/tasks/model.ts";
+import {
+  checkDelivery,
+  removableMessages,
+  restorableMessages,
+  withMessageAt,
+  type QueuePlacement,
+} from "../../../../shared/tasks/queue-state.ts";
 import { now } from "../../../../shared/time.ts";
 import type { Store } from "../storage/store.ts";
+import { costLimitReached } from "./budget.ts";
 import type { QueueCause, QueueWaits } from "./queue-wait.ts";
 import { uncertainSteer } from "./steer-delivery.ts";
 
@@ -180,6 +187,21 @@ export function requeue(t: Task) {
   delete t.completed_at;
 }
 
+/** Refuses to resume a queue whose next turn couldn't run. */
+export function checkQueueResume(t: Task, approved: boolean) {
+  if (!approved) {
+    throw new Error("Add this task's project again to resume its queue.");
+  }
+
+  if (costLimitReached(t)) {
+    throw new Error(
+      "This task reached its cost limit. Raise or remove the limit to resume its queue.",
+    );
+  }
+
+  checkDelivery(t.queue);
+}
+
 /** Advances a paused queue in the transaction that authorized its change. */
 export function advanceQueue(
   store: Store,
@@ -307,11 +329,7 @@ export function steerQueuedMessage(
     return;
   }
 
-  const m: TaskMessage = {
-    id: message.id,
-    message: message.message,
-    from: message.from,
-  };
+  const { delivery, recorded, ...m } = message;
 
   const held = !active && !joinsUnsent(store, t, m.message, commands);
 
@@ -362,47 +380,47 @@ export function moveQueuedMessage(
     throw new Error("A steer the worker already has stays at the front.");
   }
 
+  const from = t.queue.indexOf(m);
+
   commitQueue(store, t, () => {
     const rest = t.queue.filter((q) => q !== m);
-    const first = rest.filter((q) => q.recorded).length;
-    rest.splice(Math.min(Math.max(index, first), rest.length), 0, m);
-    t.queue = rest;
+    t.queue = withMessageAt(rest, m, index);
   });
+
+  return from;
 }
 
-/** Removes selected waiting messages. A parent can remove only its own messages. */
+/** Refuses IDs this task never had, which an agent can miscopy from a list. */
+function checkMessageIds(store: Store, t: Task, ids: readonly string[]) {
+  const unknown = ids.find((id) => !store.messages.has(t.id, id));
+
+  if (unknown !== undefined) {
+    throw new Error(`Nothing changed. This task has no message ${unknown}.`);
+  }
+}
+
+/** Removes the listed messages, or every one without a list, and returns their places. */
 export function clearQueuedMessages(
   store: Store,
   t: Task,
-  ids?: string | readonly string[],
-  by?: Sender,
+  ids?: readonly string[],
 ) {
-  let removed = t.queue;
-  if (typeof ids === "string") removed = [queuedMessage(t, ids)];
-  else if (ids) removed = t.queue.filter((m) => ids.includes(m.id));
-
-  if (removed.some((m) => m.submission === "uncertain")) {
-    throw new Error("Resolve the message's delivery first.");
-  }
-
-  if (by === "parent" && removed.some((m) => m.from !== "parent")) {
-    throw new Error("The parent agent can remove only messages it queued.");
-  }
+  if (ids) checkMessageIds(store, t, ids);
+  const { messages, placements } = removableMessages(t.queue, ids);
 
   commitQueue(store, t, () => {
-    t.queue = t.queue.filter((m) => !removed.includes(m));
+    t.queue = t.queue.filter((m) => !messages.includes(m));
     if (!t.queue.length && !t.retry_pending) delete t.queue_paused;
 
-    store.messages.remove(t.id, removed);
+    store.messages.remove(t.id, messages);
 
-    for (const m of removed) {
+    for (const m of messages) {
       store.event(t, "task.message_removed", { message_id: m.id });
     }
   });
-}
 
-/** Where a removed queued message goes back. */
-export type QueuePlacement = { message_id: string; index: number };
+  return placements;
+}
 
 /**
  * Puts removed queued messages back at their places, with the identity,
@@ -417,32 +435,27 @@ export function restoreQueuedMessages(
   busy: boolean,
   unarchive: () => void,
 ) {
-  const removed = store.messages.removed(t.id);
+  checkMessageIds(
+    store,
+    t,
+    placements.map((p) => p.message_id),
+  );
 
-  const restoring = placements
-    .filter((p) => removed.has(p.message_id))
-    .toSorted((a, b) => a.index - b.index);
-
-  if (!restoring.length) return;
+  const restoring = restorableMessages(
+    store.messages.removed(t.id),
+    placements,
+  );
 
   checkWaitingLimit(t, restoring.length);
 
   commitQueue(store, t, () => {
-    for (const { message_id: id, index } of restoring) {
-      const m = removed.get(id);
-      if (!m) continue;
-      removed.delete(id);
-      const first = t.queue.filter((q) => q.recorded).length;
-
-      // Steers the worker already has lead the queue.
-      const at = m.recorded
-        ? Math.min(index, first)
-        : Math.min(Math.max(index, first), t.queue.length);
-
-      t.queue.splice(at, 0, m);
+    for (const { m, index } of restoring) {
+      t.queue = withMessageAt(t.queue, m, index);
     }
 
     if (!busy) t.queue_paused = true;
     unarchive();
   });
+
+  return restoring.map(({ m }) => m.id);
 }

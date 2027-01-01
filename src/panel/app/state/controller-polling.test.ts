@@ -621,80 +621,70 @@ test("a poll that skipped completed tasks cannot remove a later search match", a
   expect(match).toEqual([true]);
 });
 
-test.for(["title", "queued message"])(
-  "a late list cannot undo a confirmed %s or change the next Undo",
-  async (field) => {
-    const { controller, transport } = setup();
-    transport.streamUpdates();
+test("a late list cannot undo a confirmed queue edit or change the next Undo", async () => {
+  const { controller, transport } = setup();
+  transport.streamUpdates();
 
-    const message = {
-      id: "m",
-      message: "Original",
-      from: "user",
-      delivery: "queue",
-    } as const;
+  const message = {
+    id: "m",
+    message: "Original",
+    from: "user",
+    delivery: "queue",
+  } as const;
 
-    const original = { ...task("a"), title: "Original", queue: [message] };
-    transport.tasks = [original];
-    await controller.start();
+  const original = { ...task("a"), queue: [message] };
+  transport.tasks = [original];
+  await controller.start();
 
-    const rename = field === "title";
+  const row = () => controller.getSnapshot().tasks[0] ?? original;
+  const current = () => row().queue[0]?.message;
 
-    const current = () => {
-      const [row] = controller.getSnapshot().tasks;
+  const values = [current()];
 
-      return rename ? row?.title : row?.queue[0]?.message;
+  controller.subscribe(() => {
+    if (current() !== values.at(-1)) values.push(current());
+  });
+
+  const deliver = await holdList(controller, transport);
+  const tool = "edit_queued_message";
+
+  transport.handler = (name, args) => {
+    if (name !== tool) return;
+
+    const saved = {
+      ...original,
+      updated_at: String(transport.argsFor(tool).length),
+      queue: [{ ...message, message: String(args.message) }],
     };
 
-    const values = [current()];
+    transport.tasks = [saved];
 
-    controller.subscribe(() => {
-      if (current() !== values.at(-1)) values.push(current());
-    });
+    return saved;
+  };
 
-    const deliver = await holdList(controller, transport);
-    const tool = rename ? "app_rename_task" : "app_edit_queued_message";
+  const save = (value: string) =>
+    controller.taskActions.editQueued(row(), message.id, value);
 
-    transport.handler = (name, args) => {
-      if (name !== tool) return;
+  await save("First");
+  await save("Second");
+  const confirmed = current();
+  await deliver();
 
-      const value = String(rename ? args.title : args.message);
+  expect(confirmed).toBe("Second");
+  expect(values).toEqual(["Original", "First", "Second"]);
+  await controller.undo.undo(2);
+  await controller.undo.redo(2);
 
-      const saved = rename
-        ? { ...original, title: value }
-        : { ...original, queue: [{ ...message, message: value }] };
+  const edits = ["First", "Second", "First", "Original", "First", "Second"];
 
-      transport.tasks = [saved];
-
-      return saved;
-    };
-
-    const save = (value: string) =>
-      rename
-        ? controller.taskActions.rename(original, value)
-        : controller.taskActions.editQueued(original, message.id, value);
-
-    await save("First");
-    await save("Second");
-    const confirmed = current();
-    await deliver();
-
-    expect(confirmed).toBe("Second");
-    expect(values).toEqual(["Original", "First", "Second"]);
-    await controller.undo.undo(2);
-    await controller.undo.redo(2);
-
-    const edits = ["First", "Second", "First", "Original", "First", "Second"];
-
-    expect(transport.argsFor(tool)).toEqual(
-      edits.map((text) =>
-        rename
-          ? { task_id: original.id, title: text }
-          : { task_id: original.id, message_id: message.id, message: text },
-      ),
-    );
-  },
-);
+  expect(transport.argsFor(tool)).toEqual(
+    edits.map((text) => ({
+      task_id: original.id,
+      message_id: message.id,
+      message: text,
+    })),
+  );
+});
 
 test("a failed refresh reports the read error and leaves a saved rename reversible", async () => {
   const { controller, transport } = setup();
@@ -712,7 +702,7 @@ test("a failed refresh reports the read error and leaves a saved rename reversib
     if (name !== "app_rename_task") return;
     titles.push(args.title);
 
-    return { ...original, title: args.title };
+    return { ...original, title: args.title, updated_at: "1" };
   };
 
   await controller.taskActions.rename(original, "Saved");

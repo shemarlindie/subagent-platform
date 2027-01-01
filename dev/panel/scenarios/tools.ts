@@ -198,7 +198,7 @@ function previewAction(
     return previewQueueTool(task, name, args);
   }
 
-  if (name !== "app_rename_task" && name !== "app_set_task_speed") {
+  if (name !== "app_rename_task" && name !== "set_task_speed") {
     throw new Error(
       "Design preview only. No worker or service action was executed.",
     );

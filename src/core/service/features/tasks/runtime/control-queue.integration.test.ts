@@ -103,10 +103,22 @@ test("a queued message waits when the project is removed during the turn", async
   await until(() => !!store.get(t.id, "alice").queue_paused);
   assert.equal(store.get(t.id, "alice").status, "completed");
 
+  assert.throws(() => c.resumeQueue("alice", t.id), /project again/);
   await c.projects.register(t.repository);
+
+  const spent = store.get(t.id, "alice");
+  spent.budget.max_cost_usd = 1;
+  spent.cost_usd = 1;
+  store.save(spent);
+  assert.throws(() => c.resumeQueue("alice", t.id), /reached its cost limit/);
+  assert.equal(store.get(t.id, "alice").queue.length, 1);
+
+  c.updateBudget("alice", t.id, { max_cost_usd: null });
   c.resumeQueue("alice", t.id);
-  await until(() => recorder.prompts.length === 2);
-  assert.equal(recorder.prompts[1], "Then write the docs");
+  // A repeated request finds the turn already on its way.
+  c.resumeQueue("alice", t.id);
+  await until(() => c.idle());
+  assert.deepEqual(recorder.prompts.slice(1), ["Then write the docs"]);
 });
 
 test("a steer the turn ends without taking starts the next turn from the front of the queue", async () => {
@@ -332,6 +344,11 @@ test("queued messages can be reordered behind the steers the worker already has"
   assert.throws(
     () => c.moveQueued("alice", t.id, pending.id, 2),
     /stays at the front/,
+  );
+
+  await assert.rejects(
+    c.editQueued("alice", t.id, pending.id, "Changed"),
+    /can't be edited/,
   );
 
   assert.throws(
@@ -650,7 +667,7 @@ test("a busy task refuses new waiting messages past the limit, and only those", 
   assert.equal(events(), before);
 
   // Restoring a removed message past the limit changes nothing.
-  c.removeQueued("alice", t.id, first.message_id, "user");
+  c.removeQueued("alice", t.id, [first.message_id]);
   await queue("Replacement");
   const full = store.get(t.id, "alice").queue;
 
@@ -735,21 +752,41 @@ test("archiving with stop ends the turn and discards waiting messages, without r
 
   const queued = {
     message_id: later.message_id,
+    index: 0,
     message: "Later",
     from: "user",
   };
 
-  expect(result).toMatchObject({
-    removed: [{ task_id: t.id, messages: [queued] }],
-  });
+  expect(result).toHaveProperty("removed", [
+    { task_id: t.id, messages: [queued] },
+  ]);
 
   const archived = store.find(t.id, "alice", "only");
   assert.equal(archived?.status, "interrupted");
   assert.deepEqual(archived.queue, []);
 
   // Undo can't bring back the steer, which the worker may already have.
-  c.restoreQueued("alice", t.id, [{ message_id: steer.message_id, index: 0 }]);
-  assert.deepEqual(store.get(t.id, "alice").queue, []);
+  assert.throws(
+    () =>
+      c.restoreQueued("alice", t.id, [
+        { message_id: steer.message_id, index: 0 },
+      ]),
+    /Nothing was restored/,
+  );
+
+  // The archive's own list puts the rest back.
+  await callTool(
+    c,
+    "alice",
+    "restore_queued_messages",
+    { task_id: t.id, messages: [queued] },
+    testHost,
+  );
+
+  assert.deepEqual(
+    store.get(t.id, "alice").queue.map((m) => m.message),
+    ["Later"],
+  );
 });
 
 test("a send accepted during an archive stop stays queued and its receipt replays", async () => {

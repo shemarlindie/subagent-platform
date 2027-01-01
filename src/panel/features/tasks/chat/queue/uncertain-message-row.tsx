@@ -1,20 +1,21 @@
+import type { TaskMessage } from "../../../../../core/shared/tasks/model.ts";
 import { Button } from "../../../../shared/components/button/button.tsx";
 import { QueueMessageText } from "./queue-message-text.tsx";
 
 type UncertainMessageRowProps = {
-  text: string;
+  message: TaskMessage;
   busy: boolean;
   resolve?: (resend: boolean) => void;
 };
 
 export function UncertainMessageRow({
-  text,
+  message,
   busy,
   resolve,
 }: UncertainMessageRowProps) {
   return (
     <div className="chat-queue-delivery">
-      <QueueMessageText message={text} />
+      <QueueMessageText message={message} />
       <span className="chat-queue-warning">
         Codex may already have received this message
       </span>

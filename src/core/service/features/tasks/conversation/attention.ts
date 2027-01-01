@@ -13,7 +13,7 @@ import {
 import { stopped } from "../../../../shared/tasks/task-status.ts";
 import { blockedOnUser } from "../../../../shared/tasks/wrap-up.ts";
 import type { Control } from "../runtime/control.ts";
-import { followUpHeld } from "../runtime/send-acceptance.ts";
+import { uncertainSteer } from "../runtime/steer-delivery.ts";
 import { compactTasks } from "../storage/task-pages.ts";
 import type { TaskFilters } from "../storage/task-rows.ts";
 
@@ -38,6 +38,16 @@ type Attention = {
 const snippet = (text: string) => replyExcerpt(text, 200);
 
 const FOLLOW_RESPONSE = "Follow pending_response from get_task.";
+const RESUME = "Ask the user whether to go on, then use resume_queue.";
+
+/** How to release a task that a message can't move on. */
+function heldStep(task: Task) {
+  if (uncertainSteer(task)) {
+    return "The user resolves an uncertain delivery in the panel.";
+  }
+
+  return task.retry_pending && RESUME;
+}
 
 /** What the task can't go on without. */
 function waitingOn(
@@ -65,8 +75,7 @@ function waitingOn(
     };
   }
 
-  // A message can't move these on.
-  const held = followUpHeld(task) && "The user continues it in the panel.";
+  const held = heldStep(task);
 
   if (reply && blockedOnUser(task, reply)) {
     return {
@@ -99,9 +108,7 @@ function waitingOn(
       reason: task.queue.length
         ? `Paused with ${task.queue.length} queued.`
         : "Stopped before the worker got the message.",
-      next_step:
-        held ||
-        "Ask the user whether to go on. They can resume the queue in the panel, or you can use send_message, which runs first.",
+      next_step: held || RESUME,
     };
   }
 

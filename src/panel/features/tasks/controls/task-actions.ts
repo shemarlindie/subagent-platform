@@ -7,6 +7,13 @@ import {
   isTimedPanelOperation,
   panelTimingCorrelation,
 } from "../../../../core/shared/tasks/panel-timing.ts";
+import type {
+  QueueMove,
+  QueuePlacement,
+  QueueRemoval,
+  QueueRestore,
+  QueueState,
+} from "../../../../core/shared/tasks/queue-state.ts";
 import { withFinalPeriod } from "../../../../core/shared/text.ts";
 import type { Task } from "../../../app/state/types.ts";
 import { quote } from "../../../app/state/undo-history.ts";
@@ -26,12 +33,7 @@ import { PinActions } from "../pins/pin-actions.ts";
 import { UnreadActions } from "../unread/unread-actions.ts";
 import { boundedRequest } from "./bounded-request.ts";
 import { permissionResponse } from "./permission-response.ts";
-import {
-  QueueHistory,
-  withEditedMessage,
-  withoutQueuedMessages,
-  withQueueOrder,
-} from "./queue-edits.ts";
+import { changeQueue } from "./queue-edits.ts";
 import { refreshTasks } from "./task-batches.ts";
 import type { TimingReporter } from "./timing-reporter.ts";
 
@@ -77,20 +79,16 @@ export class TaskActions {
   readonly archive: ArchiveActions;
   /** Pins, moves and unpins tasks, without making the panel busy. */
   readonly pins: PinActions;
-  private readonly queueHistory: QueueHistory;
   private readonly sendRequests = new Map<string, PendingMessageRequest>();
 
   constructor(private context: TaskActionContext) {
     this.unread = new UnreadActions(context);
     this.archive = new ArchiveActions(context);
     this.pins = new PinActions(context);
-    this.queueHistory = new QueueHistory(context);
   }
 
   /** Reconciles local task changes with an accepted list. */
   settle(tasks: Task[]) {
-    this.queueHistory.settle();
-
     return this.unread.settle(this.pins.settle(this.archive.settle(tasks)));
   }
 
@@ -221,63 +219,50 @@ export class TaskActions {
   }
 
   steerQueued(task: Task, messageId: string) {
-    return this.run("app_steer_queued_message", {
+    return this.run("steer_queued_message", {
       task_id: task.id,
       message_id: messageId,
     });
   }
 
   editQueued(task: Task, messageId: string, message: string) {
+    const previous = task.queue.find((m) => m.id === messageId)?.message ?? "";
+
     const edit = (text: string) =>
-      this.runQueue(
-        task.id,
-        "app_edit_queued_message",
-        { message_id: messageId, message: text },
-        (current, saved) => withEditedMessage(current, saved, messageId),
-      );
+      this.runQueue(task.id, "edit_queued_message", {
+        message_id: messageId,
+        message: text,
+      });
 
-    return this.queueHistory.change(
-      task,
-      () => edit(message),
-      (queue) => {
-        const previous = queue.find((m) => m.id === messageId)?.message;
-
-        return (
-          previous !== undefined &&
-          previous !== message && {
-            label: `Edited ${quote(previous)}`,
-            undo: () => edit(previous),
-          }
-        );
-      },
-    );
+    return changeQueue(this.context.undo, task, () => edit(message), {
+      changed: () => message !== previous,
+      label: () => `Edited ${quote(previous)}`,
+      undo: () => edit(previous),
+    });
   }
 
   moveQueued(task: Task, messageId: string, index: number) {
-    const move = (to: number) =>
-      this.runQueue(
+    const text = task.queue.find((m) => m.id === messageId)?.message ?? "";
+    let target = index;
+    let moved = false;
+
+    // Each step sends the message back to where the last one found it.
+    const move = () =>
+      this.runQueue<QueueMove>(
         task.id,
-        "app_move_queued_message",
-        { message_id: messageId, index: to },
-        withQueueOrder,
+        "move_queued_message",
+        { message_id: messageId, index: target },
+        ({ queue, previous_index }) => {
+          moved = queue[previous_index]?.id !== messageId;
+          target = previous_index;
+        },
       );
 
-    return this.queueHistory.change(
-      task,
-      () => move(index),
-      (queue, position) => {
-        const message = queue.find((m) => m.id === messageId);
-        if (!message) return false;
-        const from = position(message);
-
-        return (
-          from !== index && {
-            label: `Moved ${quote(message.message)}`,
-            undo: () => move(from),
-          }
-        );
-      },
-    );
+    return changeQueue(this.context.undo, task, move, {
+      changed: () => moved,
+      label: () => `Moved ${quote(text)}`,
+      undo: move,
+    });
   }
 
   removeQueued(task: Task, messageId: string) {
@@ -297,7 +282,7 @@ export class TaskActions {
   }
 
   resumeQueue(task: Task) {
-    return this.run("app_resume_queue", { task_id: task.id });
+    return this.run("resume_queue", { task_id: task.id });
   }
 
   clearQueue(task: Task) {
@@ -319,7 +304,7 @@ export class TaskActions {
         title: to,
       });
 
-      this.confirm(saved, (current) => ({ ...current, title: saved.title }));
+      this.confirm(saved, { title: saved.title });
       void refreshTasks(this.context);
 
       return saved.title;
@@ -349,85 +334,84 @@ export class TaskActions {
 
   /** Sets the next turn's speed, throwing when the service refuses. */
   async setSpeed(task: Task, speed: string) {
-    await this.context.tool("app_set_task_speed", { task_id: task.id, speed });
+    await this.context.tool("set_task_speed", { task_id: task.id, speed });
     // The next turn may already have consumed the override.
     this.context.invalidateListReads();
     void refreshTasks(this.context);
   }
 
-  /** A newer row already includes the write. Timestamps can tie, so merge only confirmed fields. */
-  private confirm(saved: TaskView, update: (current: Task) => Task) {
+  /** Shows a newer reply at once. A timestamp tie waits for the next refresh. */
+  private confirm(
+    saved: Pick<TaskView, "id" | "updated_at">,
+    changes: Partial<Task>,
+  ) {
     this.context.invalidateListReads();
     const { tasks } = this.context.snapshot();
 
     this.context.patch({
       tasks: tasks.map((row) =>
-        row.id !== saved.id || row.updated_at > saved.updated_at
-          ? row
-          : update(row),
+        row.id === saved.id && row.updated_at < saved.updated_at
+          ? { ...row, ...changes }
+          : row,
       ),
     });
   }
 
   /**
-   * Removes queued messages, which undo puts back at their places. Clearing
-   * the whole queue names each message, so redo leaves later ones queued.
-   * `label` names the messages still queued when the removal starts.
+   * Removes queued messages, which undo puts back at their places. Each step
+   * covers only the messages the service says the step before it changed.
    */
   private removeFromQueue(
     task: Task,
     ids: string[],
     label: (removed: Task["queue"]) => string,
   ) {
-    const single = ids.length === 1;
     let targets = ids;
+    let removed: QueuePlacement[] = [];
+    const messages = () => task.queue.filter((m) => targets.includes(m.id));
 
-    const remove = async () => {
-      if (!targets.length) return;
-
-      return this.runQueue(
+    const remove = () =>
+      this.runQueue<QueueRemoval>(
         task.id,
-        single ? "app_remove_queued_message" : "app_clear_queue",
-        single ? { message_id: targets[0] } : { message_ids: targets },
-        (current) => withoutQueuedMessages(current, targets),
+        "remove_queued_messages",
+        { message_ids: targets },
+        (saved) => {
+          removed = saved.removed;
+          targets = removed.map((m) => m.message_id);
+        },
       );
-    };
 
-    return this.queueHistory.change(task, remove, (queue, position) => {
-      // Clear and Redo must skip messages an earlier change already removed.
-      const removed = queue.filter((m) => ids.includes(m.id));
-      if (!single) targets = removed.map((m) => m.id);
-      if (!removed.length) return false;
+    const restore = () =>
+      this.runQueue<QueueRestore>(
+        task.id,
+        "restore_queued_messages",
+        { messages: removed },
+        (saved) => {
+          targets = saved.restored;
+        },
+      );
 
-      const messages = removed.map((m) => ({
-        message_id: m.id,
-        index: position(m),
-      }));
-
-      return {
-        label: label(removed),
-        toast: true,
-        items: removed.length > 1 ? removed.map((m) => m.message) : undefined,
-        undo: () =>
-          this.runQueue(task.id, "app_restore_queued_messages", { messages }),
-      };
+    return changeQueue(this.context.undo, task, remove, {
+      label: () => label(messages()),
+      items: () =>
+        targets.length > 1 ? messages().map((m) => m.message) : undefined,
+      toast: true,
+      undo: restore,
     });
   }
 
-  private runQueue(
+  /** `received` gets the reply even when the task has left the list. */
+  private runQueue<T extends QueueState = QueueState>(
     id: string,
     name: string,
     args: Record<string, unknown>,
-    update?: (current: Task, saved: Task["queue"]) => Task,
+    received?: (saved: T) => void,
   ) {
-    const before = findTask(this.context.snapshot(), id);
-
-    const confirmed = (saved: TaskView) =>
-      this.confirm(saved, (current) => {
-        this.queueHistory.confirm(before, current, saved);
-
-        return update ? update(current, saved.queue) : current;
-      });
+    const confirmed = (saved: T) => {
+      const { queue, queue_paused, pending_steers } = saved;
+      this.confirm(saved, { queue, queue_paused, pending_steers });
+      received?.(saved);
+    };
 
     return this.run(
       name,

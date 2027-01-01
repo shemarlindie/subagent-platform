@@ -3,45 +3,9 @@ import assert from "node:assert/strict";
 import { act, fireEvent, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
+import type { QueuedMessage } from "../../../../core/shared/tasks/model.ts";
 import { getElement } from "../../../shared/utils/dom-test-harness.ts";
 import { sent, setup } from "./chat-panel-test-harness.ts";
-
-test("a running task can steer an existing queued message, keeping its composer draft", async () => {
-  const { tool, view, type, composer } = setup({
-    status: "running",
-    queue: [
-      {
-        id: "msg_l",
-        message: "Left over",
-        from: "user",
-        delivery: "steer",
-        recorded: true,
-      },
-      { id: "msg_q", message: "Queued", from: "parent", delivery: "queue" },
-    ],
-  });
-
-  type("An unsent draft");
-  const row = getElement(view.container, '[data-message="msg_q"]');
-  const recorded = getElement(view.container, '[data-message="msg_l"]');
-
-  const button = getElement(row, 'button[aria-label="Steer"]');
-  expect(recorded.querySelector('button[aria-label="Steer"]')).toBeNull();
-  expect(recorded.querySelector('button[aria-label="Edit"]')).toBeNull();
-  fireEvent.click(button);
-
-  await waitFor(() =>
-    expect(sent(tool)).toEqual([
-      ["app_steer_queued_message", { task_id: "task-1", message_id: "msg_q" }],
-    ]),
-  );
-
-  expect(composer.value).toBe("An unsent draft");
-
-  fireEvent.click(getElement(row, 'button[aria-label="Edit"]'));
-
-  expect(row.querySelector('button[aria-label="Steer"]')).toBeNull();
-});
 
 test("saving a queued message keeps edits typed while the save is pending", async () => {
   const { tool, view } = setup({
@@ -74,15 +38,15 @@ test("queued messages reorder by dragging or Alt+arrows, behind a left-over stee
     delivery: "queue" as const,
   });
 
-  const { tool, view } = setup({
-    status: "running",
-    queue: [
-      { ...queued("msg_l", "Left over"), delivery: "steer", recorded: true },
-      queued("msg_a", "A"),
-      queued("msg_b", "B"),
-      queued("msg_c", "C"),
-    ],
-  });
+  const queue: QueuedMessage[] = [
+    { ...queued("msg_l", "Left over"), delivery: "steer", recorded: true },
+    queued("msg_a", "A"),
+    queued("msg_b", "B"),
+    queued("msg_c", "C"),
+  ];
+
+  const { tool, view } = setup({ status: "running", queue });
+  tool.mockResolvedValue({ queue, previous_index: 1 });
 
   const row = (id: string) =>
     getElement<HTMLElement>(view.container, `[data-message="${id}"]`);
@@ -90,6 +54,8 @@ test("queued messages reorder by dragging or Alt+arrows, behind a left-over stee
   // The left-over steer stays fixed while queued messages can move.
   assert.equal(row("msg_l").getAttribute("draggable"), "false");
   assert.equal(row("msg_a").getAttribute("draggable"), "true");
+  expect(row("msg_l").querySelector('[aria-label="Steer"]')).toBeNull();
+  expect(row("msg_l").querySelector('[aria-label="Edit"]')).toBeNull();
 
   const moved = async (count: number) =>
     waitFor(() => assert.equal(tool.mock.calls.length, count));
@@ -115,14 +81,15 @@ test("queued messages reorder by dragging or Alt+arrows, behind a left-over stee
   fireEvent.drop(row("msg_b"));
   fireEvent.dragEnd(row("msg_b"));
   expect(view.container.querySelector("[data-drop]")).toBeNull();
+  expect(view.queryByRole("alert")).toBeNull();
 
   expect(sent(tool)).toEqual([
     [
-      "app_move_queued_message",
+      "move_queued_message",
       { task_id: "task-1", message_id: "msg_a", index: 2 },
     ],
     [
-      "app_move_queued_message",
+      "move_queued_message",
       { task_id: "task-1", message_id: "msg_c", index: 1 },
     ],
   ]);

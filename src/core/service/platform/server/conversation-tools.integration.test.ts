@@ -12,6 +12,11 @@ import { panelSettingsDefaults } from "../../../shared/settings/settings-schema.
 import { SendRejectedError } from "../../../shared/tasks/conversation/send-errors.ts";
 import type { Task } from "../../../shared/tasks/model.ts";
 import type {
+  QueuePlacement,
+  QueueRemoval,
+  QueueRestore,
+} from "../../../shared/tasks/queue-state.ts";
+import type {
   PanelTask,
   TaskSummary,
 } from "../../../shared/tasks/task-list.ts";
@@ -29,7 +34,6 @@ import {
 import type { Control } from "../../features/tasks/runtime/control.ts";
 import { captureTiming } from "../../features/tasks/runtime/timing-test-harness.ts";
 import { sendRef } from "../../features/tasks/runtime/timing.ts";
-import { TurnCheckpoints } from "../../features/tasks/runtime/turn-checkpoints-test-harness.ts";
 import { withLogContext } from "../logging/logger.ts";
 import { callTool, definitions } from "./tools.ts";
 
@@ -137,10 +141,6 @@ test("tools reject unknown fields, and their names mark app-only tools and fit t
       name,
     );
   }
-
-  await expect(
-    callTool({} as Control, "alice", "app_steer_queued_message", {}, testHost),
-  ).rejects.toThrow(/User tools require a user interface/);
 
   await expect(
     callTool({} as Control, "alice", "app_save_settings_file", {}, testHost),
@@ -425,49 +425,7 @@ test("a confirmed rejected send preserves its message and permits changed delive
   expect(store.get(task.id, "alice").queue).toHaveLength(1);
 });
 
-test("the user can steer an existing queued message and its original sender survives", async () => {
-  const checkpoints = new TurnCheckpoints(1);
-
-  const { c, store, parent, user, start } = await setup(
-    fixtureProvider({ beforeReply: checkpoints.beforeReply }),
-  );
-
-  const task = await start("[slow]");
-  await checkpoints.ready();
-
-  const queued = await parent<{ message_id: string }>("send_message", {
-    task_id: task.id,
-    message: "Original parent note",
-    delivery: "queue",
-  });
-
-  const args = { task_id: task.id, message_id: queued.message_id };
-
-  await expect(
-    callTool(c, "bob", "app_steer_queued_message", args, testHost, "user"),
-  ).rejects.toThrow(/Task not found/);
-
-  expect(store.get(task.id, "alice").queue).toHaveLength(1);
-  await user("app_steer_queued_message", args);
-  expect(store.get(task.id, "alice").queue).toEqual([]);
-
-  expect(store.eventsOfTypes(task.id, ["task.instruction"])).toMatchObject([
-    {
-      data: {
-        message_id: queued.message_id,
-        message: "Original parent note",
-        from: "parent",
-        delivery: "steer",
-      },
-    },
-  ]);
-
-  await expect(user("app_steer_queued_message", args)).rejects.toThrow(
-    /no longer queued/,
-  );
-});
-
-test("delivery, sender and queue ownership follow the calling tool", async () => {
+test("delivery and sender follow the calling tool", async () => {
   const { store, parent, user, start } = await setup();
 
   const t = await start("[input]");
@@ -503,37 +461,32 @@ test("delivery, sender and queue ownership follow the calling tool", async () =>
     2,
   );
 
-  await assert.rejects(
-    parent("remove_queued_message", {
-      task_id: t.id,
-      message_id: mine.message_id,
-    }),
-    /only messages it queued/,
-  );
-
-  await user("app_edit_queued_message", {
+  await parent("edit_queued_message", {
     task_id: t.id,
     message_id: mine.message_id,
-    message: "Edited",
+    message: "By parent",
   });
 
-  await parent("remove_queued_message", {
+  await parent("remove_queued_messages", {
     task_id: t.id,
-    message_id: queued.message_id,
+    message_ids: [queued.message_id],
   });
 
-  assert.deepEqual(
-    store.get(t.id, "alice").queue.map((m) => m.message),
-    ["Edited"],
-  );
+  expect(store.get(t.id, "alice").queue).toEqual([
+    {
+      id: mine.message_id,
+      message: "By parent",
+      from: "user",
+      delivery: "queue",
+    },
+  ]);
 
-  // Interrupt pauses the queue; resume starts it; clear empties it.
+  // Interrupt pauses the queue; resume starts it.
   await parent("interrupt_task", { task_id: t.id });
   assert.equal(store.get(t.id, "alice").queue_paused, true);
-  await user("app_resume_queue", { task_id: t.id });
+  await parent("resume_queue", { task_id: t.id });
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.equal(store.get(t.id, "alice").turn, 2);
-  await user("app_clear_queue", { task_id: t.id });
 });
 
 test("undo restores removed queued messages with their identity, and never starts a turn", async () => {
@@ -555,42 +508,63 @@ test("undo restores removed queued messages with their identity, and never start
   const second = await queue(user, "app_send_message", "From user");
   const third = await queue(user, "app_send_message", "Last");
 
-  await user("app_edit_queued_message", {
+  await user("edit_queued_message", {
     task_id: t.id,
     message_id: first,
     message: "Edited parent note",
   });
 
-  const queued = () =>
-    store.get(t.id, "alice").queue.map((m) => [m.id, m.message, m.from]);
-
+  const queued = () => store.get(t.id, "alice").queue;
   const before = queued();
 
-  await user("app_remove_queued_message", {
-    task_id: t.id,
-    message_id: first,
-  });
+  const remove = (...ids: string[]) =>
+    parent<QueueRemoval>("remove_queued_messages", {
+      task_id: t.id,
+      message_ids: ids,
+    });
 
-  // A message the user never removed can't be made up.
-  await user("app_restore_queued_messages", {
-    task_id: t.id,
-    messages: [
-      { message_id: first, index: 0 },
-      { message_id: "msg_made_up", index: 0 },
-      { message_id: second, index: 0 },
-    ],
-  });
+  const restore = (messages: QueuePlacement[]) =>
+    parent<QueueRestore>("restore_queued_messages", {
+      task_id: t.id,
+      messages,
+    });
+
+  await remove(first);
+  await expect(remove(first)).rejects.toThrow(/no longer queued/);
+
+  // An ID the agent miscopied changes nothing.
+  const miscopied = { message_id: "msg_typo", index: 1 };
+
+  await expect(
+    restore([{ message_id: first, index: 0 }, miscopied]),
+  ).rejects.toThrow(/no message msg_typo/);
+
+  // Only a removed message goes back, and only once.
+  const { restored } = await restore([
+    { message_id: first, index: 0 },
+    { message_id: first, index: 0 },
+    { message_id: second, index: 0 },
+  ]);
+
+  expect(restored).toEqual([first]);
 
   expect(queued()).toEqual(before);
   expect(store.get(t.id, "alice").queue_paused).toBeUndefined();
 
-  await user("app_clear_queue", {
-    task_id: t.id,
-    message_ids: [first, third],
-  });
+  await remove(third);
 
-  expect(queued()).toEqual([before[1]]);
-  await user("app_clear_queue", { task_id: t.id });
+  // Clearing skips a message that already left and spares a later one.
+  const later = await queue(user, "app_send_message", "Later");
+  await expect(remove(first, "msg_typo")).rejects.toThrow(/msg_typo/);
+  const { removed } = await remove(first, second, third);
+
+  expect(removed).toEqual([
+    { message_id: first, index: 0 },
+    { message_id: second, index: 1 },
+  ]);
+
+  expect(queued().map((m) => m.id)).toEqual([later]);
+  await remove(later);
 
   await user("app_respond", {
     task_id: t.id,
@@ -607,10 +581,7 @@ test("undo restores removed queued messages with their identity, and never start
   const archived = () => !!c.store.find(t.id, "alice", "only");
   expect(archived()).toBe(true);
 
-  await user("app_restore_queued_messages", {
-    task_id: t.id,
-    messages: before.map(([id], index) => ({ message_id: id, index })),
-  });
+  await restore([...removed, { message_id: third, index: 2 }]);
 
   const idle = store.get(t.id, "alice");
 

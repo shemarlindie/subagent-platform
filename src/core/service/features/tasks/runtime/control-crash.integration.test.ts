@@ -108,11 +108,15 @@ test.each(["empty", "interrupt and send"])(
         }
       }
 
-      await resumed.send("alice", t.id, "last", "parent");
-      assert.ok(resumed.store.find(t.id, "alice", "exclude"));
+      if (mode !== "empty") {
+        await resumed.send("alice", t.id, "last", "parent");
+      }
+
       assert.equal(run.mock.calls.length, 1);
-      // The explicit retry starts the saved queue in order.
+      // The explicit retry starts the saved queue in order, and brings an
+      // archived task back to the lists.
       resumed.resumeQueue("alice", t.id);
+      assert.ok(resumed.store.find(t.id, "alice", "exclude"));
 
       await until(
         () => resumed.store.get(t.id, "alice").status === "completed",
@@ -120,7 +124,7 @@ test.each(["empty", "interrupt and send"])(
 
       assert.deepEqual(
         resumed.store.messages.delivered(t.id).map((m) => m.message),
-        mode === "empty" ? ["last"] : ["waiting", "last"],
+        mode === "empty" ? [] : ["waiting", "last"],
       );
     } finally {
       await resumed.close();

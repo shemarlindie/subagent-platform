@@ -18,12 +18,22 @@ const archivedOnly = z
   .optional()
   .describe("Refuse if any of task_ids is no longer archived.");
 
-/** The tool the agent and the panel share for archiving tasks. */
+/** The tools the agent and the panel share for a task's speed and archive state. */
 export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
   return {
+    set_task_speed: tool({
+      description:
+        "Set the speed a task uses from its next turn, only when the user asks. Use standard or the ID of one of the model's speeds from list_workers. Faster speeds cost more.",
+      schema: taskId.extend({ speed: speedSchema }),
+      run: async (a) => {
+        const task = await c.setSpeed(owner, a.task_id, a.speed);
+
+        return { speed: task.speed, next_speed: task.next_speed };
+      },
+    }),
     set_tasks_archived: tool({
       description:
-        "Archive or restore tasks. If the user means one task and several match, ask which. Archiving skips tasks with pending work. Set stop only when the user asks to stop that work. Otherwise, say why any tasks were skipped and end by asking whether to stop and archive them. Tell the user which messages a stop removed. sessions covers only the worker's own session. A task listed there as failed was still archived or restored, and a call with only its ID retries the session. Later cleanup can remove worktrees without uncommitted changes. Branches stay.",
+        "Archive or restore tasks. If the user means one task and several match, ask which. Archiving skips tasks with pending work. Set stop only when the user asks to stop that work. Otherwise, say why any tasks were skipped and end by asking whether to stop and archive them. Tell the user which messages a stop removed. restore_queued_messages puts them back. sessions covers only the worker's own session. A task listed there as failed was still archived or restored, and a call with only its ID retries the session. Later cleanup can remove worktrees without uncommitted changes. Branches stay.",
       schema: z.strictObject({
         task_ids: taskIds,
         archived: z.boolean(),
@@ -35,8 +45,8 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
 }
 
 /**
- * App-only tools for how the user keeps tasks: titles, speed, read state,
- * pins and deletion.
+ * App-only tools for how the user keeps tasks: titles, read state, pins and
+ * deletion.
  */
 export function taskLifecycleTools(c: Control, owner: string) {
   return {
@@ -44,12 +54,6 @@ export function taskLifecycleTools(c: Control, owner: string) {
       description: "User interface only: change a task's display title.",
       schema: taskId.extend({ title: z.string().trim().min(1).max(200) }),
       run: (a) => c.rename(owner, a.task_id, a.title),
-    }),
-    app_set_task_speed: tool({
-      description:
-        "User interface only: set the speed a task uses from its next turn. standard, or one of its model's speeds.",
-      schema: taskId.extend({ speed: speedSchema }),
-      run: (a) => c.setSpeed(owner, a.task_id, a.speed),
     }),
     app_set_task_read: tool({
       description:

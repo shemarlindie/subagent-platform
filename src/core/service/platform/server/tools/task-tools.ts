@@ -132,7 +132,7 @@ export function agentTaskTools(context: ToolContext) {
     get_task: tool({
       readOnly: true,
       description:
-        "Read a task's full state: status, turn (the number of turns started), pending input, draft (the message being written), pending steers not yet taken, queue (messages waiting for their own turn, and whether an interrupt paused it), plan (the worker's latest steps and their status, with stale when a later message reached the worker), branch for worktree tasks and an excerpt of the latest reply. Use list_messages to supervise tasks and read full replies.",
+        "Read a task's full state: status, turn (the number of turns started), pending input, draft (the message being written), pending steers not yet taken, queue (messages waiting for their own turn, and whether an interrupt paused it), plan (the worker's latest steps and their status, with stale when a later message reached the worker), branch for worktree tasks and an excerpt of the latest reply. Use list_messages to supervise tasks and read full replies. Change the queue with edit_queued_message, move_queued_message (to do one first), remove_queued_messages (also to clear it), restore_queued_messages, steer_queued_message (to send one now) and resume_queue. If error_code is execution_lost, ask the user to check that no command is still running before you resume.",
       schema: taskId,
       run: (a) => {
         const t = c.store.get(a.task_id, owner);
@@ -141,6 +141,8 @@ export function agentTaskTools(context: ToolContext) {
 
         return {
           ...t,
+          // Agents miscount a bare list when the user says "move item 4".
+          queue: t.queue.map((m, index) => ({ item: index + 1, ...m })),
           ...pendingResponse(c, t),
           reply: replyFrom(c.store.latestEvent(t.id, "agent.reply")) ?? null,
           ...(draft ? { draft } : {}),
@@ -150,7 +152,7 @@ export function agentTaskTools(context: ToolContext) {
     list_tasks: listTasksTool(context),
     interrupt_task: tool({
       description:
-        "Stop the running turn and keep the session and workspace. Steers the turn hasn't taken move to the front of the queue, which stays paused until the next message. send_pending starts the next turn now with those steers.",
+        "Stop the running turn and keep the session and workspace. Steers the turn hasn't taken move to the front of the queue, which stays paused until resume_queue or the next message. send_pending starts the next turn now with those steers.",
       schema: taskId.extend({ send_pending: z.boolean().default(false) }),
       run: (a) => c.interrupt(owner, a.task_id, a.send_pending),
     }),
