@@ -152,10 +152,15 @@ export function openPanel(
                 include,
               }),
             )
-            .map((task) => ({
-              ...task,
-              ...readFields(previewReadState(task.id)),
-            })),
+            .map((task) => {
+              const read = previewReadState(task.id);
+
+              return {
+                ...task,
+                ...readFields(read),
+                last_activity: read.last_activity,
+              };
+            }),
           { include },
         )
       : {}),

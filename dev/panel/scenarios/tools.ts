@@ -48,7 +48,7 @@ import {
 } from "./sandbox-setup.ts";
 import { previewTaskDeletion } from "./task-deletion-tools.ts";
 import { previewList } from "./task-list-tools.ts";
-import { PREVIEW_UNREAD_TOOLS, previewUnreadTool } from "./unread-tools.ts";
+import { previewUnreadTool } from "./unread-tools.ts";
 import {
   withPreviewView,
   type ViewPart,
@@ -182,7 +182,7 @@ function previewAction(
     return updatePreviewBudget(args.task_id, args.budget);
   }
 
-  if (PREVIEW_UNREAD_TOOLS.includes(name)) return previewUnreadTool(name, args);
+  if (name === "set_tasks_read") return previewUnreadTool(args);
   if (name === "app_mark_updates_seen") return previewMarkSeen(args);
   if (name === "app_set_up_sandbox") return previewSandboxSetup(args.option);
 

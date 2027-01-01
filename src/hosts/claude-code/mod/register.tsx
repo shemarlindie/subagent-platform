@@ -300,6 +300,7 @@ export function register(on: On) {
         subxTool("resume_queue"),
         subxTool("set_tasks_archived"),
         subxTool("rename_task"),
+        subxTool("set_tasks_read"),
       ],
     },
     async (_$, event, next) => {

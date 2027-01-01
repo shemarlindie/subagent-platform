@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import { speedSchema } from "../../../../shared/providers/speed.ts";
+import type { ReadResult } from "../../../../shared/tasks/conversation/unread.ts";
 import type { Control } from "../../../features/tasks/runtime/control.ts";
 import {
   deletionConfirmation,
@@ -54,6 +55,72 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
       }),
       run: (a) => c.pins.setPins(owner, a.pins),
     }),
+    set_tasks_read: tool({
+      description:
+        "Mark tasks read or unread for the user, only when they ask. Reading a task yourself doesn't mark it read. Deleted tasks come back in skipped.",
+      schema: z.strictObject({
+        changes: z
+          .array(
+            z.union([
+              z.strictObject({
+                task_id: z.string(),
+                read: z.literal(true),
+                event_id: z
+                  .number()
+                  .int()
+                  .nonnegative()
+                  .describe(
+                    "The last event to count as read: last_activity from list_tasks with mode compact, or next_cursor from list_messages.",
+                  ),
+              }),
+              z.strictObject({
+                task_id: z.string(),
+                read: z.literal(false),
+                event_id: z
+                  .number()
+                  .int()
+                  .positive()
+                  .optional()
+                  .describe(
+                    "The first unread message, to keep earlier ones read.",
+                  ),
+              }),
+            ]),
+          )
+          .min(1)
+          .max(1000),
+      }),
+      run: (a) =>
+        c.store.transaction(() => {
+          const result: ReadResult = { tasks: [], skipped: [] };
+
+          for (const { task_id, read, event_id } of a.changes) {
+            const t = c.store.find(task_id, owner);
+
+            if (!t) {
+              result.skipped.push(task_id);
+              continue;
+            }
+
+            if (read) c.store.markRead(t, event_id);
+            else c.store.markUnread(t, event_id);
+
+            const state = c.store.readState(task_id);
+
+            result.tasks.push({
+              task_id,
+              ...state,
+              ...(read &&
+                state.unread && {
+                  next_step:
+                    "It has later activity the user hasn't seen. Leave it unread and tell them.",
+                }),
+            });
+          }
+
+          return result;
+        }),
+    }),
     set_task_speed: tool({
       description:
         "Set the speed a task uses from its next turn, only when the user asks. Use standard or the ID of one of the model's speeds from list_workers. Faster speeds cost more.",
@@ -77,53 +144,9 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
   };
 }
 
-/** App-only tools for read state and deletion. */
+/** App-only tools for deleting tasks. */
 export function taskLifecycleTools(c: Control, owner: string) {
   return {
-    app_set_task_read: tool({
-      description:
-        "User interface only: record whether the user has read a task's replies, outcomes and requests. read true records them read through event through, the newest event the panel has shown, or through the task's newest event without it. read false marks the task unread until the user next sees it. Returns whether the task is still unread, and through, the newest event the user has read.",
-      schema: taskId.extend({
-        read: z.boolean(),
-        through: z.number().int().nonnegative().optional(),
-      }),
-      run: (a) => {
-        const t = c.store.get(a.task_id, owner);
-
-        if (a.read) c.store.markRead(t, a.through);
-        else c.store.markUnread(t);
-
-        return c.store.readState(t.id);
-      },
-    }),
-    app_mark_task_unread_from: tool({
-      description:
-        "User interface only: mark a task unread from event event_id on, so the replies, outcomes and requests from that event are new while earlier events stay read. Returns whether the task is still unread, and through, the newest event the user has read.",
-      schema: taskId.extend({ event_id: z.number().int().positive() }),
-      run: (a) => {
-        const t = c.store.get(a.task_id, owner);
-
-        c.store.markUnreadFrom(t, a.event_id);
-
-        return c.store.readState(t.id);
-      },
-    }),
-    app_mark_tasks_read: tool({
-      description:
-        "User interface only: record that the user has read every reply, outcome and request of these tasks so far.",
-      schema: z.strictObject({
-        task_ids: taskIds,
-      }),
-      run: (a) => {
-        const marked = a.task_ids.map((id) => c.store.get(id, owner));
-
-        c.store.transaction(() => {
-          for (const t of marked) c.store.markRead(t);
-        });
-
-        return { task_ids: marked.map((t) => t.id) };
-      },
-    }),
     app_preview_task_deletion: tool({
       readOnly: true,
       description:

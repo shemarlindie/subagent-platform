@@ -310,7 +310,7 @@ test("reads short of the latest keep newer items back until they ask for a page 
 
   // Unread from the first turn, a first read keeps later turns back unless it
   // asks for the latest page.
-  store.markUnreadFrom(task, all[1]?.event_id ?? 0);
+  store.markUnread(task, all[1]?.event_id ?? 0);
   assert.equal(chatRead(store, attachments, task, { after: 0 }).newer, true);
   const latest = chatRead(store, attachments, task, { after: 0, latest: true });
   assert.equal(latest.items.at(-1)?.id, all.at(-1)?.id);

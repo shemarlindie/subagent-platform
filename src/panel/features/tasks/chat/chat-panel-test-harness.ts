@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { onTestFinished, vi } from "vitest";
 
 import type { ChatItem } from "../../../../core/shared/tasks/conversation/chat.ts";
+import type { ReadChange } from "../../../../core/shared/tasks/conversation/unread.ts";
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import {
   setup as setupController,
@@ -34,7 +35,24 @@ function setup(
   const task = { ...base, ...patch };
 
   const { controller } = setupController();
-  const tool = vi.spyOn(controller, "tool").mockResolvedValue({});
+
+  const tool = vi
+    .spyOn(controller, "tool")
+    .mockImplementation(async (name, args = {}) =>
+      name === "set_tasks_read"
+        ? {
+            tasks: (args.changes as ReadChange[]).map(
+              ({ task_id, read, event_id = 1 }) => ({
+                task_id,
+                unread: !read,
+                through: read ? event_id : event_id - 1,
+              }),
+            ),
+            skipped: [],
+          }
+        : {},
+    );
+
   vi.spyOn(controller, "refresh").mockResolvedValue();
   void controller.selection.select(task.id);
 

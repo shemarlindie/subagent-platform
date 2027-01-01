@@ -340,6 +340,58 @@ test("list_tasks counts the tasks in its scope by status and by archive state", 
   });
 });
 
+test("marking listed tasks read leaves later replies and other owners' tasks alone", async () => {
+  const { store, parent, save } = await setup();
+  const mine = save("mine", {});
+  const theirs = save("private", { owner: "bob" });
+
+  const reply = (task: Task) =>
+    store.event(task, "agent.reply", { text: "Reply", turn: 1 });
+
+  const first = reply(mine);
+  reply(theirs);
+
+  const unread = async () => {
+    const { tasks } = await parent<{ tasks: Record<string, unknown>[] }>(
+      "list_tasks",
+      { conversation_id: null, mode: "compact", unread: true },
+    );
+
+    return tasks.map(({ id, last_activity }) => [id, last_activity]);
+  };
+
+  const mark = (...changes: Record<string, unknown>[]) =>
+    parent("set_tasks_read", { changes });
+
+  expect(await unread()).toEqual([[mine.id, first.id]]);
+  const second = reply(mine);
+  const change = { read: true, event_id: first.id };
+
+  expect(
+    await mark(
+      { task_id: mine.id, ...change },
+      { task_id: theirs.id, ...change },
+    ),
+  ).toEqual({
+    tasks: [
+      {
+        task_id: mine.id,
+        unread: true,
+        through: first.id,
+        next_step: expect.any(String),
+      },
+    ],
+    skipped: [theirs.id],
+  });
+
+  await mark({ task_id: mine.id, read: true, event_id: second.id });
+  expect(await unread()).toEqual([]);
+  // A read needs the last event it covers.
+  await expect(mark({ task_id: mine.id, read: true })).rejects.toThrow();
+  await mark({ task_id: mine.id, read: false });
+  expect(await unread()).toEqual([[mine.id, second.id]]);
+});
+
 test("list_tasks pages through the tasks its filters match and refuses a cursor that doesn't fit", async () => {
   const { store, parent, save } = await setup();
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-01T23:00Z") });

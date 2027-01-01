@@ -76,7 +76,7 @@ test("marking unread from a reply scrolls its New divider into view only when it
 });
 
 const markReadCalls = (tool: ReturnType<typeof setup>["tool"]) =>
-  tool.mock.calls.filter(([name]) => name === "app_set_task_read");
+  tool.mock.calls.filter(([name]) => name === "set_tasks_read");
 
 test("list fetches keep the task read only while Chat is at its latest message", async () => {
   const { controller, task, view } = setup({}, [], noteItems);
@@ -118,7 +118,7 @@ const failureNotes = noteItems.map((_, index): ChatItem => ({
 
 test("marking the open task read removes its New divider", async () => {
   const { controller, task, view, reopen } = setup(
-    { unread: true, read_through: 3 },
+    { unread: true, read_through: 3, last_activity: 5 },
     [],
     failureNotes,
   );

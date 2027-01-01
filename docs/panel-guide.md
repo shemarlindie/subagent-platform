@@ -29,6 +29,7 @@ in a Claude Code or Codex chat:
 | Manage queued messages     | "Move the third message to the front." or "Remove the last one."             |
 | Archive or restore tasks   | "Archive the finished tasks."                                                |
 | Rename or pin tasks        | "Rename it to Login fix." or "Pin the release audit at the top."             |
+| Mark tasks read or unread  | "Mark the finished reviews read."                                            |
 | Find an earlier task       | "Find the task about the login redirect."                                    |
 | Check usage                | "How much of my Codex plan is left?" or "Which tasks ran longest this week?" |
 | Change speed or cost limit | "Raise the limit to $5."                                                     |

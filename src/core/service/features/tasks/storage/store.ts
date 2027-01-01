@@ -407,14 +407,12 @@ export class Store {
     this.mark(t, false, sql`max(${tasks.last_read_event_id}, ${read})`);
   }
 
-  /** Marks a task unread from this event, even when it moves the read point back. */
-  markUnreadFrom(t: Task, from: number) {
-    this.mark(t, false, Math.min(from - 1, this.lastEventId(t.id)));
-  }
-
-  /** Marks a task unread while keeping its existing read position. */
-  markUnread(t: Task) {
-    this.mark(t, true);
+  /**
+   * Marks a task unread, from event `from` on when given, even when that moves
+   * the read point back.
+   */
+  markUnread(t: Task, from?: number) {
+    this.mark(t, true, from && Math.min(from - 1, this.lastEventId(t.id)));
   }
 
   private mark(t: Task, unread: boolean, through?: number | SQL) {

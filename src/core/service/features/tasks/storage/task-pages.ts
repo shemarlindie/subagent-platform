@@ -105,6 +105,7 @@ export function compactTasks(store: Store, owner: string, ids: string[]) {
               Boolean,
             ),
           unread: readFields.unread,
+          last_activity: tasks.last_activity_event_id,
           pin_position: tasks.pin_position,
           archived_at: tasks.archived_at,
         })
@@ -117,10 +118,11 @@ export function compactTasks(store: Store, owner: string, ids: string[]) {
         .orderBy(newestFirst)
         .all(),
     )
-    .map(({ project, ...task }) =>
+    .map(({ project, last_activity, ...task }) =>
       Object.fromEntries(
         Object.entries({
           ...task,
+          last_activity: task.unread ? last_activity : null,
           // Left out when the task's checkout is the main one.
           project:
             project === task.repository ? null : (project ?? MISSING_CHECKOUTS),

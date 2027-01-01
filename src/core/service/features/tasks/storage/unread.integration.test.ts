@@ -83,14 +83,14 @@ test("marking unread from an event leaves what came before it read, even moving 
   const second = store.event(task, "agent.reply", { text: "Two", turn: 1 });
   store.markRead(task);
 
-  store.markUnreadFrom(task, second.id);
+  store.markUnread(task, second.id);
 
   assert.deepEqual(store.readState(task.id), {
     unread: true,
     through: first.id,
   });
 
-  store.markUnreadFrom(task, first.id);
+  store.markUnread(task, first.id);
 
   assert.deepEqual(store.readState(task.id), {
     unread: true,
@@ -99,6 +99,11 @@ test("marking unread from an event leaves what came before it read, even moving 
 
   store.markRead(task);
   assert.equal(store.readState(task.id).unread, false);
+
+  // With nothing to read from there on, the mark alone keeps it unread.
+  store.markUnread(task, second.id + 1);
+
+  assert.equal(store.readState(task.id).unread, true);
 });
 
 test("marking read or unread announces a change without touching the task", () => {
@@ -127,7 +132,7 @@ test("list state gives each listed task its own read state and latest reply", ()
 
   const replied = save("replied", "alice", "one");
   const first = store.event(replied, "agent.reply", { text: "One", turn: 1 });
-  store.event(replied, "agent.reply", { text: "Two", turn: 1 });
+  const second = store.event(replied, "agent.reply", { text: "Two", turn: 1 });
   store.markRead(replied, first.id);
   store.markUnread(save("marked", "alice", "two"));
 
@@ -141,7 +146,15 @@ test("list state gives each listed task its own read state and latest reply", ()
 
   assert.deepEqual(
     new Map(rows.map(({ task, read }) => [task.id, read])),
-    new Map(ids.map((id) => [id, store.readState(id)])),
+    new Map(
+      ids.map((id) => [
+        id,
+        {
+          ...store.readState(id),
+          last_activity: id === "replied" ? second.id : 0,
+        },
+      ]),
+    ),
   );
 
   assert.deepEqual(
@@ -197,7 +210,7 @@ test("a task needs attention until it is completed, read and not blocked on the 
   store.markUnread(task);
   assert.equal(attention(), 1);
   store.markRead(task);
-  store.markUnreadFrom(task, blocked.id);
+  store.markUnread(task, blocked.id);
   assert.equal(attention(), 1);
   store.markRead(task);
 
