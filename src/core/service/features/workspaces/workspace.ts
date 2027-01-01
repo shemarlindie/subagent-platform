@@ -75,7 +75,7 @@ const notApproved = {
   project:
     "This project was removed or hasn't been approved. Add it to continue.",
   folderWithoutGit:
-    "This folder isn't covered by its parent folder's approval because this folder isn't a Git repository. Add it separately to continue.",
+    "This folder isn't a Git repository, so the parent approval does not cover it. Add it separately to continue.",
 };
 
 /** The access check found no grant for this canonical destination. */
