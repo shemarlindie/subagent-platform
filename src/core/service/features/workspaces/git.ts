@@ -164,37 +164,43 @@ export async function gitState(cwd: string): Promise<GitState> {
   return (await gitWorkTreeRoot(cwd)) ? gitHeadState(cwd) : "none";
 }
 
+/**
+ * The object name `revision` resolves to, or undefined when Git can't find it.
+ * Any other failure throws.
+ */
+export async function resolveRevision(
+  cwd: string,
+  revision: string,
+  timeoutMs?: number,
+) {
+  try {
+    return (
+      await git(
+        cwd,
+        ["rev-parse", "--verify", "--quiet", "--end-of-options", revision],
+        timeoutMs,
+      )
+    ).trim();
+  } catch (error) {
+    // With --quiet, Git exits with 1 when the revision is missing.
+    if ((error as { code?: unknown }).code === 1) return undefined;
+    throw error;
+  }
+}
+
 /** Check for a commit once the caller has located a Git work tree. */
 export async function gitHeadState(
   cwd: string,
 ): Promise<"ready" | "no_commits"> {
   try {
-    await git(
-      cwd,
-      ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
-      ROOT_PROBE_TIMEOUT_MS,
-    );
-
-    return "ready";
+    return (await resolveRevision(cwd, "HEAD^{commit}", ROOT_PROBE_TIMEOUT_MS))
+      ? "ready"
+      : "no_commits";
   } catch (error) {
-    // With --quiet, Git reports only a missing commit by exiting with 1.
-    if ((error as { code?: unknown }).code === 1) return "no_commits";
     throw probeError(error);
   }
 }
 
 /** The commit a branch points to, or undefined when it doesn't exist. */
-export async function branchTip(repository: string, branch: string) {
-  return git(repository, [
-    "rev-parse",
-    "--verify",
-    "--quiet",
-    `refs/heads/${branch}`,
-  ]).then(
-    (value) => value.trim(),
-    (error: unknown) => {
-      if ((error as { code?: unknown }).code === 1) return undefined;
-      throw error;
-    },
-  );
-}
+export const branchTip = (repository: string, branch: string) =>
+  resolveRevision(repository, `refs/heads/${branch}`);
