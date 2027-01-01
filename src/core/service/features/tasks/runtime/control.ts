@@ -13,9 +13,10 @@ import {
   type Task,
   type TaskMessage,
 } from "../../../../shared/tasks/model.ts";
-import type {
-  QueuedEdit,
-  QueuePlacement,
+import {
+  checkDelivery,
+  type QueuedEdit,
+  type QueuePlacement,
 } from "../../../../shared/tasks/queue-state.ts";
 import { logError, logEvent } from "../../../platform/logging/logger.ts";
 import { Attachments } from "../../attachments/attachments.ts";
@@ -67,7 +68,7 @@ import {
   type SendOptions,
   type SentMessage,
 } from "./send-requests.ts";
-import { decideDelivery, uncertainSteer } from "./steer-delivery.ts";
+import { decideDelivery } from "./steer-delivery.ts";
 import { TaskArchives } from "./task-archive.ts";
 import { TaskChanges } from "./task-changes.ts";
 import {
@@ -819,9 +820,7 @@ export class Control {
 
     if (a?.abort.signal.aborted) throw new Error("Task was interrupted.");
 
-    if (uncertainSteer(t)) {
-      throw new Error("Resolve the earlier message first.");
-    }
+    checkDelivery(t.queue);
 
     const commands = this.runsCommands(t);
     const m = steerQueuedMessage(this.store, t, messageId, !!a, commands);

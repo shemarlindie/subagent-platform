@@ -62,6 +62,15 @@ export function withMessageAt(
   return queue.toSpliced(at, 0, m);
 }
 
+/** Refuses a change while only the user can say whether a message arrived. */
+export function checkDelivery(messages: readonly QueuedMessage[]) {
+  if (messages.some((m) => m.submission === "uncertain")) {
+    throw new Error(
+      "Resolve the earlier message's delivery in the panel first.",
+    );
+  }
+}
+
 /** The listed messages still in the queue, or every one without a list, and their places. */
 export function removableMessages(
   queue: readonly QueuedMessage[],
@@ -73,9 +82,7 @@ export function removableMessages(
     throw new Error("Nothing was removed because it's no longer queued.");
   }
 
-  if (messages.some((m) => m.submission === "uncertain")) {
-    throw new Error("Resolve the message's delivery first.");
-  }
+  checkDelivery(messages);
 
   const placements: QueuePlacement[] = messages.map((m) => ({
     message_id: m.id,

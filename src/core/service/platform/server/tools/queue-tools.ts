@@ -13,14 +13,10 @@ const position = z.number().int().nonnegative();
 const editTool = (c: Control, owner: string, by: InputAuthority) =>
   tool({
     description:
-      "Replace a queued message's text before its turn starts. It keeps its sender, attachments and place. If you edit the user's message, or they edit yours, the worker also sees the sender's text, which the message carries as original. A slash command reaches the worker on its own.",
+      "Replace a queued message's text before its turn starts. It keeps its sender, attachments and place.",
     schema: queuedMessage.extend({
       message: z.string().min(1).max(20000),
-      previous: z
-        .string()
-        .describe(
-          "The message's exact text in get_task. The edit fails if the current text differs.",
-        ),
+      previous: z.string().describe("The message's exact text in get_task."),
     }),
     run: async ({ task_id, message_id, ...edit }) =>
       queueState(await c.editQueued(owner, task_id, message_id, edit, by)),
@@ -35,7 +31,7 @@ export function agentQueueTools({ c, owner, authority }: ToolContext) {
     edit_queued_message: editTool(c, owner, authority),
     move_queued_message: tool({
       description:
-        "Move a queued message to a zero-based position in the queue, after any steers the worker already has. Returns previous_index, where it was.",
+        "Move a queued message to a zero-based index, such as 0 to do it first.",
       schema: queuedMessage.extend({ index: position }),
       run: (a) => {
         const { task, from } = c.moveQueued(
@@ -50,7 +46,7 @@ export function agentQueueTools({ c, owner, authority }: ToolContext) {
     }),
     remove_queued_messages: tool({
       description:
-        "Withdraw queued messages before their turns start, whoever sent them. Read the queue with get_task and pass the exact IDs the user means. To clear it, pass every ID you read. Later messages stay. Skips IDs that already left the queue, and fails if none remain. To undo, pass the returned removed list to restore_queued_messages.",
+        "Withdraw queued messages before their turns start, whoever sent them. To clear the queue, pass every ID you read. Leave any that arrived since and tell the user. To undo, pass the returned removed list to restore_queued_messages.",
       schema: taskId.extend({
         message_ids: z.array(messageId).min(1).max(1000),
       }),
@@ -66,10 +62,11 @@ export function agentQueueTools({ c, owner, authority }: ToolContext) {
     }),
     restore_queued_messages: tool({
       description:
-        "Put removed queued messages back at zero-based positions with their text and sender. Returns restored, the IDs that went back, and fails if none can. Restoring never starts a turn, so a task that isn't busy keeps its queue paused. An archived task is unarchived.",
+        "Put removed queued messages back at their places. An idle task's queue stays paused, and an archived task is unarchived.",
       schema: taskId.extend({
         messages: z
-          .array(z.strictObject({ message_id: messageId, index: position }))
+          // Archiving lists what it removed with each message's text as well.
+          .array(z.object({ message_id: messageId, index: position }))
           .min(1)
           .max(1000),
       }),
@@ -85,13 +82,13 @@ export function agentQueueTools({ c, owner, authority }: ToolContext) {
     }),
     steer_queued_message: tool({
       description:
-        "Send a queued message into the running turn instead of waiting for a turn of its own. If the turn can no longer take it, it stays at the front of the queue, so check the returned pending_steers and queue. Fails while the worker waits for input.",
+        "Send a queued message into the running turn when the user wants it sent now. To do it before the other messages, use move_queued_message.",
       schema: queuedMessage,
       run: (a) => queueState(c.steerQueued(owner, a.task_id, a.message_id)),
     }),
     resume_queue: tool({
       description:
-        "Resume a task's paused queue when the user asks. An idle task starts its next message, or retries its last turn if retry_pending is set. If get_task shows error_code execution_lost, first ask the user to check that no command from that turn is still running. Fails if the task's project was removed, its cost limit is reached or a message's delivery is uncertain, which the user resolves in the panel.",
+        "Resume a paused queue or a held retry, only when the user asks for that. Asking to do a message first isn't asking to resume.",
       schema: taskId,
       run: (a) => queueState(c.resumeQueue(owner, a.task_id)),
     }),

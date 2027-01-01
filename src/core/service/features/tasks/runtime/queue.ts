@@ -8,6 +8,7 @@ import {
   type TaskMessage,
 } from "../../../../shared/tasks/model.ts";
 import {
+  checkDelivery,
   editedMessage,
   removableMessages,
   restorableMessages,
@@ -200,9 +201,7 @@ export function checkQueueResume(t: Task, approved: boolean) {
     );
   }
 
-  if (uncertainSteer(t)) {
-    throw new Error("Resolve the earlier message first.");
-  }
+  checkDelivery(t.queue);
 }
 
 /** Advances a paused queue in the transaction that authorized its change. */
@@ -397,12 +396,22 @@ export function moveQueuedMessage(
   return from;
 }
 
+/** Refuses IDs this task never had, which an agent can miscopy from a list. */
+function checkMessageIds(store: Store, t: Task, ids: readonly string[]) {
+  const unknown = ids.find((id) => !store.messages.has(t.id, id));
+
+  if (unknown !== undefined) {
+    throw new Error(`Nothing changed. This task has no message ${unknown}.`);
+  }
+}
+
 /** Removes the listed messages, or every one without a list, and returns their places. */
 export function clearQueuedMessages(
   store: Store,
   t: Task,
   ids?: readonly string[],
 ) {
+  if (ids) checkMessageIds(store, t, ids);
   const { messages, placements } = removableMessages(t.queue, ids);
 
   commitQueue(store, t, () => {
@@ -432,6 +441,12 @@ export function restoreQueuedMessages(
   busy: boolean,
   unarchive: () => void,
 ) {
+  checkMessageIds(
+    store,
+    t,
+    placements.map((p) => p.message_id),
+  );
+
   const restoring = restorableMessages(
     store.messages.removed(t.id),
     placements,

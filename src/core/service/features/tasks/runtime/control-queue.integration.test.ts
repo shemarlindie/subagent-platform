@@ -803,9 +803,9 @@ test("archiving with stop ends the turn and discards waiting messages, without r
     from: "user",
   };
 
-  expect(result).toMatchObject({
-    removed: [{ task_id: t.id, messages: [queued] }],
-  });
+  expect(result).toHaveProperty("removed", [
+    { task_id: t.id, messages: [queued] },
+  ]);
 
   const archived = store.find(t.id, "alice", "only");
   assert.equal(archived?.status, "interrupted");
@@ -820,7 +820,19 @@ test("archiving with stop ends the turn and discards waiting messages, without r
     /Nothing was restored/,
   );
 
-  assert.deepEqual(store.get(t.id, "alice").queue, []);
+  // The archive's own list puts the rest back.
+  await callTool(
+    c,
+    "alice",
+    "restore_queued_messages",
+    { task_id: t.id, messages: [queued] },
+    testHost,
+  );
+
+  assert.deepEqual(
+    store.get(t.id, "alice").queue.map((m) => m.message),
+    ["Later"],
+  );
 });
 
 test("a send accepted during an archive stop stays queued and its receipt replays", async () => {

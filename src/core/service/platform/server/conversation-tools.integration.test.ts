@@ -546,11 +546,17 @@ test("undo restores removed queued messages with their identity, and never start
   await remove(first);
   await expect(remove(first)).rejects.toThrow(/no longer queued/);
 
+  // An ID the agent miscopied changes nothing.
+  const miscopied = { message_id: "msg_typo", index: 1 };
+
+  await expect(
+    restore([{ message_id: first, index: 0 }, miscopied]),
+  ).rejects.toThrow(/no message msg_typo/);
+
   // Only a removed message goes back, and only once.
   const { restored } = await restore([
     { message_id: first, index: 0 },
     { message_id: first, index: 0 },
-    { message_id: "msg_made_up", index: 0 },
     { message_id: second, index: 0 },
   ]);
 
@@ -563,6 +569,7 @@ test("undo restores removed queued messages with their identity, and never start
 
   // Clearing skips a message that already left and spares a later one.
   const later = await queue(user, "app_send_message", "Later");
+  await expect(remove(first, "msg_typo")).rejects.toThrow(/msg_typo/);
   const { removed } = await remove(first, second, third);
 
   expect(removed).toEqual([

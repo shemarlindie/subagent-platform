@@ -23,7 +23,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
   return {
     set_task_speed: tool({
       description:
-        "Set the speed a task uses from its next turn. The running turn and saved defaults stay as they are. Set it only when the user asks for a speed. Use standard or the ID of one of the model's speeds from list_workers. Faster speeds cost more. A speed the model doesn't offer fails.",
+        "Set the speed a task uses from its next turn, only when the user asks. Use standard or the ID of one of the model's speeds from list_workers. Faster speeds cost more.",
       schema: taskId.extend({ speed: speedSchema }),
       run: async (a) => {
         const task = await c.setSpeed(owner, a.task_id, a.speed);
@@ -33,7 +33,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
     }),
     set_tasks_archived: tool({
       description:
-        "Archive or restore tasks. If the user means one task and several match, ask which. Archiving skips tasks with pending work. Set stop only when the user asks to stop that work. Otherwise, say why any tasks were skipped and end by asking whether to stop and archive them. Tell the user which messages a stop removed. sessions covers only the worker's own session. A task listed there as failed was still archived or restored, and a call with only its ID retries the session. Later cleanup can remove worktrees without uncommitted changes. Branches stay.",
+        "Archive or restore tasks. If the user means one task and several match, ask which. Archiving skips tasks with pending work. Set stop only when the user asks to stop that work. Otherwise, say why any tasks were skipped and end by asking whether to stop and archive them. Tell the user which messages a stop removed. restore_queued_messages puts them back. sessions covers only the worker's own session. A task listed there as failed was still archived or restored, and a call with only its ID retries the session. Later cleanup can remove worktrees without uncommitted changes. Branches stay.",
       schema: z.strictObject({
         task_ids: taskIds,
         archived: z.boolean(),
