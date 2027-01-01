@@ -2,6 +2,9 @@ import { projectWait } from "../projects/project-review.ts";
 import type { PanelTask } from "./task-list.ts";
 import { blockedOnUser } from "./wrap-up.ts";
 
+/** The live activity of a worker that waits for a rate limit to reset. */
+export const RATE_LIMIT_WAIT = "Waiting for rate limit reset";
+
 /** Status inputs shared by full task rows and compact conversation previews. */
 export type TaskStatusFields = Pick<
   PanelTask,
@@ -65,7 +68,7 @@ function rowKind(
 
   if (activity?.state === "failed") return "failed";
   if (activity?.text.startsWith("Needs input")) return "input";
-  if (activity?.text === "Waiting for rate limit reset") return "paused";
+  if (activity?.text === RATE_LIMIT_WAIT) return "paused";
 
   return task.status;
 }

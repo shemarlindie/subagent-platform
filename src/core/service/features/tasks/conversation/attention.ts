@@ -50,7 +50,7 @@ function heldStep(task: Task) {
 }
 
 /** What the task can't go on without. */
-function waitingOn(
+export function waitingOn(
   c: Control,
   task: Task,
   reply?: ReplyExcerpt,

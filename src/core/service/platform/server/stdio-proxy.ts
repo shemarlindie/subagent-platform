@@ -77,6 +77,10 @@ function serviceTimeout(name: string, args: Record<string, unknown>) {
     return Math.ceil(seconds * 1000) + 10000;
   }
 
+  if (name === "wait_for_tasks") {
+    return MAX_MESSAGE_WAIT_SECONDS * 1000 + 10000;
+  }
+
   if (name === "app_wait_for_updates") {
     return Math.min(Number(args.wait_ms) || 0, MAX_UPDATE_WAIT_MS) + 10000;
   }

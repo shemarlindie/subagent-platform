@@ -54,6 +54,8 @@ export interface ActivityPresentation {
   hasThinking?: boolean;
   rateLimitWindows?: ActivityRateLimitWindow[];
   statusState?: "running" | "completed" | "failed" | "info";
+  /** When the rate limit the worker waits on resets, in Unix seconds. */
+  resetsAt?: number;
   operation?: {
     id: string;
     kind: "tool" | "operation";

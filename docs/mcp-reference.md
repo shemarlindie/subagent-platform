@@ -45,6 +45,19 @@ for one task. Only you can turn off a sandbox enabled in settings. See
 [Worker permissions](configuration.md#worker-permissions) and
 [Session restrictions](configuration.md#session-restrictions).
 
+### Waiting for tasks
+
+`wait_for_tasks` follows every task in a chat. It returns when one finishes,
+fails, stops, needs an answer or permission, or waits for a rate limit.
+`changed` gives each task's `kind` and `reason`, and a rate limit adds
+`resets_at` when the worker reports it.
+
+Pass the returned `marker` to the next call to get each change once, including
+changes between calls. A first call without `marker` returns unread replies and
+tasks that can't go on. Waiting marks nothing as read.
+
+A call returns an empty `changed` after 50 seconds.
+
 ### Worker plans
 
 A worker can show a plan for its current turn. `get_task` returns it as `plan`,
@@ -229,10 +242,10 @@ the caller and returns the saved path. See
 
 ## Parent delegation protocol
 
-Server instructions give the delegation workflow, and the `list_messages`
-description carries the
+Server instructions give the delegation workflow. The `wait_for_tasks`
+description covers waiting, and the `list_messages` description carries the
 [supervision protocol](../src/core/shared/tasks/conversation/parent-protocol.ts)
-on polling and completion. Each rule appears once in what the model sees.
+on decisions and completion. Each rule appears once in what the model sees.
 
 Tool descriptions own each tool's contract, because hosts can drop server
 instructions. The delegation skill covers the judgment calls the tools leave to
