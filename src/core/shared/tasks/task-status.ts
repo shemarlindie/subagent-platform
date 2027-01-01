@@ -18,10 +18,7 @@ export type TaskStatusFields = Pick<
   reply?: { turn: number; blocked?: true };
 };
 
-/**
- * A turn you stopped. Its stop clears any error, while a service restart
- * leaves one asking you to continue.
- */
+/** A turn you stopped, which clears any error. A service restart leaves one. */
 export const stopped = (task: Pick<TaskStatusFields, "status" | "error">) =>
   task.status === "interrupted" && !task.error;
 

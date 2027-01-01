@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { queueState } from "../../../../shared/tasks/queue-state.ts";
-import type { Control } from "../../../features/tasks/runtime/control.ts";
+import { heldAttention } from "../../../features/tasks/conversation/attention.ts";
 import { taskId, tool, type ToolContext } from "./definition.ts";
 
 const messageId = z.string().max(200);
@@ -88,18 +88,15 @@ export function agentQueueTools({ c, owner }: ToolContext) {
       schema: taskId,
       run: (a) => queueState(c.resumeQueue(owner, a.task_id)),
     }),
-  };
-}
-
-/** App-only tools for queue changes that carry the user's authority. */
-export function queueTools(c: Control, owner: string) {
-  return {
-    app_resolve_steer_delivery: tool({
+    resolve_steer_delivery: tool({
       description:
-        "User interface only: decide whether to submit a message whose earlier delivery is uncertain.",
+        "Send the held_message in a task's attention again, or drop it, as the user chose. Tell them which message it was. If attention remains, follow it, since nothing runs until then.",
       schema: queuedMessage.extend({ resend: z.boolean() }),
-      run: (a) =>
-        c.resolveSteer(owner, a.task_id, a.message_id, a.resend, "user"),
+      run: (a) => {
+        const t = c.resolveSteer(owner, a.task_id, a.message_id, a.resend);
+
+        return { ...queueState(t), ...heldAttention(c, t) };
+      },
     }),
   };
 }

@@ -26,10 +26,12 @@ in a Claude Code or Codex chat:
 | Check on your tasks        | "How are the reviews going?" or "What did I miss?"                           |
 | Follow up or steer         | "Have Codex fix the issues it found." or "Tell it to skip the tests."        |
 | Stop a task                | "Stop the checkout audit."                                                   |
+| Recover a stopped task     | "Why did the audit stop?" or "Send that message again."                      |
 | Manage queued messages     | "Move the third message to the front." or "Remove the last one."             |
-| Archive or restore tasks   | "Archive the finished tasks."                                                |
 | Rename or pin tasks        | "Rename it to Login fix." or "Pin the release audit at the top."             |
 | Mark tasks read or unread  | "Mark the finished reviews read."                                            |
+| Archive or restore tasks   | "Archive the finished tasks."                                                |
+| Delete tasks               | "Delete the two test tasks."                                                 |
 | Find an earlier task       | "Find the task about the login redirect."                                    |
 | Check usage                | "How much of my Codex plan is left?" or "Which tasks ran longest this week?" |
 | Change speed or cost limit | "Raise the limit to $5."                                                     |
@@ -205,6 +207,9 @@ still lists a moved worktree's branch as checked out, the branch appears under
 **Also delete the agent task** removes the worker's session. For Codex, that
 includes child sessions and generated images. If deletion stops partway through,
 you can retry the remaining items.
+
+[In chat](#ask-in-chat), you confirm before anything is deleted, and the
+worker's session stays unless you ask to delete it too.
 
 ### Work with several tasks in Codex
 

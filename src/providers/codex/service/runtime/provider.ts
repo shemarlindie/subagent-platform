@@ -384,6 +384,6 @@ function lostTurn(state: ExecutionState) {
 
   throw new RunError(
     "turn_lost",
-    "The service lost track of this Codex turn and stopped it. Send a message to continue.",
+    "The service lost track of this Codex turn and stopped it.",
   );
 }

@@ -274,7 +274,7 @@ export class TaskActions {
   }
 
   resolveDelivery(task: Task, messageId: string, resend: boolean) {
-    return this.run("app_resolve_steer_delivery", {
+    return this.run("resolve_steer_delivery", {
       task_id: task.id,
       message_id: messageId,
       resend,

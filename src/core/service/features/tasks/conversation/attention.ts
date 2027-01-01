@@ -13,6 +13,7 @@ import {
 import { stopped } from "../../../../shared/tasks/task-status.ts";
 import { blockedOnUser } from "../../../../shared/tasks/wrap-up.ts";
 import type { Control } from "../runtime/control.ts";
+import { followUpHeld } from "../runtime/send-acceptance.ts";
 import { uncertainSteer } from "../runtime/steer-delivery.ts";
 import { compactTasks } from "../storage/task-pages.ts";
 import type { TaskFilters } from "../storage/task-rows.ts";
@@ -32,6 +33,8 @@ type Attention = {
   kind: (typeof attentionKinds)[number];
   reason: string;
   next_step: string;
+  /** The message whose earlier delivery is uncertain. */
+  held_message?: { message_id: string; message: string };
 };
 
 /** The start of what the user or worker wrote, as a reason. */
@@ -41,13 +44,35 @@ const FOLLOW_RESPONSE = "Follow pending_response from get_task.";
 const RESUME = "Ask the user whether to go on, then use resume_queue.";
 
 /** How to release a task that a message can't move on. */
-function heldStep(task: Task) {
-  if (uncertainSteer(task)) {
-    return "The user resolves an uncertain delivery in the panel.";
+function heldStep(
+  task: Task,
+): Pick<Attention, "next_step" | "held_message"> | undefined {
+  const uncertain = uncertainSteer(task);
+
+  if (uncertain) {
+    return {
+      next_step:
+        "The worker may already have received held_message, so sending it again could do the work twice. Ask the user whether to send it again or drop it, then use resolve_steer_delivery.",
+      held_message: {
+        message_id: uncertain.id,
+        message: snippet(uncertain.message),
+      },
+    };
   }
 
-  return task.retry_pending && RESUME;
+  if (!task.retry_pending) return undefined;
+
+  return {
+    next_step:
+      task.error_code === "execution_lost"
+        ? "Ask the user to check that no command is still running and whether to retry, which could run one twice. Then use resume_queue."
+        : RESUME,
+  };
 }
+
+/** Tells the agent how to release a task that holds its messages. */
+export const heldAttention = (c: Control, task: Task) =>
+  followUpHeld(task) ? { attention: waitingOn(c, task) } : {};
 
 /** What the task can't go on without. */
 export function waitingOn(
@@ -81,7 +106,8 @@ export function waitingOn(
     return {
       kind: "blocked",
       reason: snippet(reply.ask ?? reply.text),
-      next_step: held || "Follow the wrap_up ask rules of list_messages.",
+      next_step: "Follow the wrap_up ask rules of list_messages.",
+      ...held,
     };
   }
 
@@ -94,11 +120,11 @@ export function waitingOn(
       kind: "failed",
       reason: snippet(failureMessage(task) ?? "The task failed."),
       next_step:
-        held ||
-        (isBudgetFailure(task.error_code) &&
+        isBudgetFailure(task.error_code) &&
         task.budget_raised_for_turn !== task.turn
           ? "Ask the user whether to raise or remove the cost limit, then pass budget with send_message."
-          : "Use send_message to continue."),
+          : "Use send_message to continue.",
+      ...held,
     };
   }
 
@@ -108,7 +134,8 @@ export function waitingOn(
       reason: task.queue.length
         ? `Paused with ${task.queue.length} queued.`
         : "Stopped before the worker got the message.",
-      next_step: held || RESUME,
+      next_step: RESUME,
+      ...held,
     };
   }
 

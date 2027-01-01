@@ -298,6 +298,7 @@ export function register(on: On) {
         subxTool("restore_queued_messages"),
         subxTool("steer_queued_message"),
         subxTool("resume_queue"),
+        subxTool("resolve_steer_delivery"),
         subxTool("set_tasks_archived"),
         subxTool("rename_task"),
         subxTool("set_tasks_read"),

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import { speedSchema } from "../../../../shared/providers/speed.ts";
+import { deletionPrompt } from "../../../features/tasks/input/deletion-prompt.ts";
 import type { Control } from "../../../features/tasks/runtime/control.ts";
 import { setTasksRead } from "../../../features/tasks/storage/task-read-state.ts";
 import {
@@ -125,6 +126,19 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
         stop: z.boolean().optional(),
       }),
       run: (a) => c.archives.set(owner, a.task_ids, a.archived, a.stop),
+    }),
+    delete_tasks: tool({
+      destructive: true,
+      description:
+        "Permanently delete tasks, only when the user asks to delete them. To archive or clean up, use set_tasks_archived. Name the tasks in your reply, then call this. The host asks the user to confirm. If it can't, point them to Delete task in the panel. Set delete_agent_task only if the user also asks to delete the workers' own sessions.",
+      schema: z.strictObject({
+        task_ids: taskIds,
+        delete_agent_task: z.boolean().default(false),
+      }),
+      run: async (a) =>
+        deletionPrompt(
+          await c.taskDeletionPreview(owner, a.task_ids, a.delete_agent_task),
+        ),
     }),
   };
 }

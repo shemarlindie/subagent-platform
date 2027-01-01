@@ -11,6 +11,7 @@ import {
   deliveries,
   type InputAuthority,
 } from "../../../../shared/tasks/model.ts";
+import { heldAttention } from "../../../features/tasks/conversation/attention.ts";
 import {
   MAX_MESSAGE_WAIT_SECONDS,
   pollMessages,
@@ -69,6 +70,7 @@ async function sendMessage(
     ...(budget && { budget }),
     ...(task.project_review && { waiting_reason: task.waiting_reason }),
     ...pendingResponse(c, task),
+    ...heldAttention(c, task),
   };
 }
 
@@ -78,7 +80,7 @@ export function agentMessageTools(context: ToolContext) {
 
   return {
     send_message: tool({
-      description: `Send the worker a message. An idle task starts its next turn unless project review, a retry or uncertain delivery holds it. Follow pending_response for project reviews. Release a retry with resume_queue. Only the user can resolve uncertain delivery, in the panel. New turns can recreate a removed worktree. If access changes, the worker may need a fresh session without prior context. While a turn runs, delivery decides how the message arrives. A task holds at most ${WAITING_MESSAGE_LIMIT} waiting messages, queued or pending steers, so further steers and queued messages fail until one is taken or removed. Returns message_id and state: started, pending_steer or queued. Read replies with list_messages.`,
+      description: `Send the worker a message. If the task is held, the message waits, and the returned pending_response or attention says what the user must decide first. New turns can recreate a removed worktree. If access changes, the worker may need a fresh session without prior context. A task holds at most ${WAITING_MESSAGE_LIMIT} waiting messages, queued or pending steers, so further steers and queued messages fail until one is taken or removed. Returns message_id and state: started, pending_steer or queued. Read replies with list_messages.`,
       schema: messageInput,
       run: (a) => sendMessage(context, authority, a),
     }),
