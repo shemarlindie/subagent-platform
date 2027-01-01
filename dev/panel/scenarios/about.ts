@@ -13,9 +13,9 @@ import type { PreviewOptions } from "./tools.ts";
 const previewCodexReadiness = {
   ready: true,
   details: {
-    version: "0.172.0",
-    minimum_version: "0.172.0",
-    executable: "/opt/homebrew/Caskroom/codex/0.172.0/bin/codex",
+    version: "0.173.0",
+    minimum_version: "0.173.0",
+    executable: "/opt/homebrew/Caskroom/codex/0.173.0/bin/codex",
   },
 } satisfies ProviderReadiness;
 
@@ -96,7 +96,7 @@ export const previewAbout = (options: PreviewOptions): AboutInfo => ({
       cliName: "Codex",
       readiness: previewCodexReadiness,
       updateUrl: "https://learn.chatgpt.com/docs/codex/cli",
-      recommended: { version: "0.172.0", behind: false },
+      recommended: { version: "0.173.0", behind: false },
       upgrade: {
         installation: "Homebrew",
         command: "'/opt/homebrew/bin/brew' upgrade --cask codex",

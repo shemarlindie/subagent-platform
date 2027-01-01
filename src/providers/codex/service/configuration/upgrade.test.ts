@@ -18,7 +18,7 @@ test.skipIf(process.platform === "win32")(
     const prefix = join(root, "brew's prefix");
 
     const binary = await writeExecutable(
-      join(prefix, "Caskroom/codex/0.172.0/bin/codex"),
+      join(prefix, "Caskroom/codex/0.173.0/bin/codex"),
     );
 
     await linkExecutable(join(prefix, "bin/codex"), binary);

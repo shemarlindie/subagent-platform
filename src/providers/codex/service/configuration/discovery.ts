@@ -55,7 +55,7 @@ function protocolMismatch(error: unknown) {
     (error instanceof NativeRequestError &&
       (error.code === -32601 ||
         error.code === -32602 ||
-        // Codex 0.172.0 reports unknown methods and invalid params this way.
+        // Codex 0.173.0 reports unknown methods and invalid params this way.
         (error.code === -32600 &&
           error.message.startsWith("Invalid request:"))))
   );

@@ -21,14 +21,14 @@ if (process.argv.includes("--version")) {
 
   const versions = {
     old: "0.99.0",
-    prerelease: "0.172.0-rc.1",
+    prerelease: "0.173.0-rc.1",
     unreadable: "dev",
     managed: "0.180.0+build.2",
     incompatible: "0.180.0",
     unsupported: "0.180.0",
   };
 
-  process.stdout.write(`codex-cli ${versions[mode] ?? "0.172.0"}\n`);
+  process.stdout.write(`codex-cli ${versions[mode] ?? "0.173.0"}\n`);
   process.exit(0);
 }
 

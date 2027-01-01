@@ -60,10 +60,10 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
 
   expect(old.readiness).toMatchObject({
     ready: false,
-    message: expect.stringContaining("too old. Install 0.172.0 or later"),
+    message: expect.stringContaining("too old. Install 0.173.0 or later"),
     details: {
       version: "0.99.0",
-      minimum_version: "0.172.0",
+      minimum_version: "0.173.0",
       problem: "too_old",
     },
   });
@@ -103,7 +103,7 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
   expect((await discovery.read({ refresh: true })).readiness).toMatchObject({
     ready: false,
     message: "Run codex login in Ubuntu, then recheck.",
-    details: { problem: "signed_out", version: "0.172.0" },
+    details: { problem: "signed_out", version: "0.173.0" },
   });
 
   vi.unstubAllEnvs();
@@ -133,7 +133,7 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
 
   expect(result.readiness).toMatchObject({
     ready: true,
-    details: { version: "0.172.0", minimum_version: "0.172.0" },
+    details: { version: "0.173.0", minimum_version: "0.173.0" },
   });
 
   expect(result.readiness.credential_expires_at).toBeUndefined();
@@ -141,7 +141,7 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
   const beforeFailedLaunch = await readdir(root);
 
   for (const [value, message] of [
-    ["incompatible", "required app-server protocol. Install Codex CLI 0.172.0"],
+    ["incompatible", "required app-server protocol. Install Codex CLI 0.173.0"],
     ["server launch failed", "Codex exited before its app server started"],
   ] as const) {
     await writeFile(mode, value);
@@ -224,7 +224,7 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
 
   expect(readiness).toMatchObject({
     ready: true,
-    details: { version: "0.180.0+build.2", minimum_version: "0.172.0" },
+    details: { version: "0.180.0+build.2", minimum_version: "0.173.0" },
   });
 
   // Codex's own default offers Fast, and the managed model isn't known to.
@@ -398,7 +398,7 @@ testDirectoryLinks(
 
     await install(binary);
     expect((await cli.status({ retryFailed: true })).ready).toBe(false);
-    await writeFile(output, "codex-cli 0.172.0");
+    await writeFile(output, "codex-cli 0.173.0");
     expect((await cli.status({})).ready).toBe(false);
     expect((await cli.status({ retryFailed: true })).ready).toBe(true);
     await writeFile(output, "codex-cli 0.100.0");
