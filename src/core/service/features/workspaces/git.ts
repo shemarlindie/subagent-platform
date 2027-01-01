@@ -182,3 +182,19 @@ export async function gitHeadState(
     throw probeError(error);
   }
 }
+
+/** The commit a branch points to, or undefined when it doesn't exist. */
+export async function branchTip(repository: string, branch: string) {
+  return git(repository, [
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    `refs/heads/${branch}`,
+  ]).then(
+    (value) => value.trim(),
+    (error: unknown) => {
+      if ((error as { code?: unknown }).code === 1) return undefined;
+      throw error;
+    },
+  );
+}

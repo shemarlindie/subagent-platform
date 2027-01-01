@@ -33,16 +33,20 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
     }),
     set_tasks_archived: tool({
       description:
-        "Archive or restore tasks without messaging the worker. Archived tasks leave the task lists until restored or sent a message. Get exact IDs from list_tasks, and show the user the matches first if it's unclear which tasks they mean. For finished tasks, pass only those with status completed. Archiving skips tasks with pending work. To undo, pass only the returned task_ids, the tasks changed. unchanged lists tasks already as requested. sessions groups tasks by what happened to the worker's own session, without confirming child sessions: updated, pending while it continues in the background, failed, or skipped if it couldn't be changed from here. To retry failed sessions, repeat the call with only their task IDs. From cleanup.after, the service unpins the tasks, deletes staged visuals and removes the worktrees of the cleanup.worktrees tasks, unless they are in use or have uncommitted changes. Branches stay. Restoring doesn't bring back the pin or worktree.",
-      schema: z.strictObject({ task_ids: taskIds, archived: z.boolean() }),
-      run: (a) => c.archives.set(owner, a.task_ids, a.archived),
+        "Archive or restore tasks. If the user means one task and several match, ask which. Archiving skips tasks with pending work. Set stop only when the user asks to stop that work. Otherwise, say why any tasks were skipped and end by asking whether to stop and archive them. Tell the user which messages a stop removed. sessions covers only the worker's own session. A task listed there as failed was still archived or restored, and a call with only its ID retries the session. Later cleanup can remove worktrees without uncommitted changes. Branches stay.",
+      schema: z.strictObject({
+        task_ids: taskIds,
+        archived: z.boolean(),
+        stop: z.boolean().optional(),
+      }),
+      run: (a) => c.archives.set(owner, a.task_ids, a.archived, a.stop),
     }),
   };
 }
 
 /**
- * App-only tools for how the user keeps tasks: titles, read state, stopping
- * and archiving, pins and deletion.
+ * App-only tools for how the user keeps tasks: titles, read state, pins and
+ * deletion.
  */
 export function taskLifecycleTools(c: Control, owner: string) {
   return {
@@ -94,12 +98,6 @@ export function taskLifecycleTools(c: Control, owner: string) {
 
         return { task_ids: marked.map((t) => t.id) };
       },
-    }),
-    app_stop_and_archive_tasks: tool({
-      description:
-        "User interface only: stop the tasks' turns, discard their waiting messages and archive them. A new turn or changed queue during the stop can still prevent archiving. Returns the same result as set_tasks_archived.",
-      schema: z.strictObject({ task_ids: taskIds }),
-      run: (a) => c.archives.set(owner, a.task_ids, true, true),
     }),
     app_set_task_pins: tool({
       description:

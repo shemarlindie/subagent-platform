@@ -32,6 +32,12 @@ const archivedFilter = z
     "exclude (default) leaves archived tasks out, include lists them too and only lists just them. Archived tasks carry archived_at.",
   );
 
+/** A time as stored: ISO in UTC. Piped, so the tool's schema stays a plain string. */
+export const time = z
+  .string()
+  .pipe(z.iso.datetime({ offset: true }))
+  .transform((value) => new Date(value).toISOString());
+
 /** What the agent's and the panel's task lists both take. */
 export const taskListInput = z.strictObject({
   conversation_id: z.string().nullable().optional(),

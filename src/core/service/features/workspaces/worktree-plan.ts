@@ -8,8 +8,7 @@ import {
   missingCheckout,
   verifiedCommonDirectory,
 } from "./checkout.ts";
-import { git, gitPointer } from "./git.ts";
-import { branchTip } from "./workspace-deletion.ts";
+import { branchTip, git, gitPointer } from "./git.ts";
 
 export interface WorkspacePlan {
   workspace: string;
@@ -117,16 +116,15 @@ export async function replaceableRegistration(
   throw new Error("Cannot verify the missing worktree's Git registration.");
 }
 
-/** Check the registered Git worktree and its on-disk identity together. */
+/**
+ * Checks the worktree's Git registration and on-disk identity together. It
+ * reads only this worktree, since listing them all fails while Git adds one.
+ */
 export async function verifyWorktree(repository: string, workspace: string) {
-  const [worktrees, common] = await Promise.all([
-    gitWorktrees(repository),
-    commonDirectory(repository),
-  ]);
+  const common = await commonDirectory(repository);
 
   if (
     (await realpath(workspace)) !== workspace ||
-    !worktrees.slice(1).some((row) => row.path === workspace) ||
     !(await verifiedCommonDirectory(workspace, [common]))
   ) {
     throw new Error(

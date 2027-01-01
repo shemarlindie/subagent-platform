@@ -5,7 +5,9 @@ import {
   type ArchiveResult,
   type ArchiveSkipReason,
 } from "../../../../shared/tasks/archive.ts";
-import type { Task } from "../../../../shared/tasks/model.ts";
+import { replyExcerpt } from "../../../../shared/tasks/conversation/reply.ts";
+import type { QueuedMessage, Task } from "../../../../shared/tasks/model.ts";
+import type { QueuePlacement } from "../../../../shared/tasks/queue-state.ts";
 import { logError } from "../../../platform/logging/logger.ts";
 import { ArchiveStore } from "../storage/archive-store.ts";
 import {
@@ -20,6 +22,12 @@ import { TaskChanges } from "./task-changes.ts";
 
 type StoppedWork = { turn: number; waiting: Map<string, string> };
 
+/** The messages a stop removed from a task's queue and their places, with long text cut. */
+type RemovedMessages = {
+  task_id: string;
+  messages: (QueuePlacement & Pick<QueuedMessage, "message" | "from">)[];
+};
+
 /** How long a result waits for provider sessions, which update one at a time. */
 const SESSION_WAIT_MS = 2000;
 
@@ -31,6 +39,7 @@ interface ArchiveReport extends ArchiveResult {
   sessions: Partial<Record<SessionOutcome | "pending", string[]>>;
   /** When cleanup starts for newly archived tasks, and the worktrees it checks. */
   cleanup?: { after: string; worktrees: string[] };
+  removed?: RemovedMessages[];
 }
 
 /** Commit local archive changes before updating provider sessions and cleaning up old archives. */
@@ -63,7 +72,7 @@ export class TaskArchives {
     return this.sweep;
   }
 
-  /** Stop only on confirmation. A later edit or send keeps its task out of the archive. */
+  /** Stop only when the user asked to. A later edit or send keeps its task out of the archive. */
   async set(
     owner: string,
     ids: string[],
@@ -92,12 +101,14 @@ export class TaskArchives {
     const result: ArchiveResult = { task_ids: [], unchanged: [], skipped: [] };
     const after = new Date(Date.now() + ARCHIVE_CLEANUP_DELAY_MS).toISOString();
     const worktrees: string[] = [];
+    const removed: RemovedMessages[] = [];
 
     this.c.store.transaction(() => {
       for (const id of selected) {
         const task = this.c.currentTask(owner, id);
 
-        const reason = archived && this.prepareArchive(task, stopping.get(id));
+        const reason =
+          archived && this.prepareArchive(task, removed, stopping.get(id));
 
         if (reason) {
           result.skipped.push({ task_id: id, reason });
@@ -120,9 +131,14 @@ export class TaskArchives {
       archived,
     );
 
-    return archived && result.task_ids.length
-      ? { ...result, sessions, cleanup: { after, worktrees } }
-      : { ...result, sessions };
+    return {
+      ...result,
+      sessions,
+      ...(archived && result.task_ids.length
+        ? { cleanup: { after, worktrees } }
+        : {}),
+      ...(removed.length ? { removed } : {}),
+    };
   }
 
   /** Updates the tasks' provider sessions in order. Slow ones finish in the background. */
@@ -157,10 +173,12 @@ export class TaskArchives {
 
   /**
    * Returns why the task can't be archived. Discard only the waiting work
-   * covered by this stop, even when another task took longer to stop.
+   * covered by this stop, even when another task took longer to stop, and add
+   * its queue to `removed`.
    */
   private prepareArchive(
     task: Task,
+    removed: RemovedMessages[],
     before?: StoppedWork,
   ): ArchiveSkipReason | undefined {
     const blocker = archiveBlocker(task);
@@ -188,6 +206,14 @@ export class TaskArchives {
       });
     }
 
+    const messages = task.queue.map(({ id, message, from }, index) => ({
+      message_id: id,
+      index,
+      message: replyExcerpt(message, 200),
+      from,
+    }));
+
+    if (messages.length) removed.push({ task_id: task.id, messages });
     clearQueuedMessages(store, task);
 
     return archiveBlocker(task);
