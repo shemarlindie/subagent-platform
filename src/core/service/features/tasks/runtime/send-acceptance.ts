@@ -1,4 +1,3 @@
-import { changeCostLimit } from "../../../../shared/tasks/budget.ts";
 import { checkWaitingLimit } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import type { Task, TaskMessage } from "../../../../shared/tasks/model.ts";
 import type { Store } from "../storage/store.ts";
@@ -69,13 +68,10 @@ export async function acceptSend(
   const delivery = messageDelivery(t, options);
 
   const accept: Accept = (state, write) => {
-    let budget: SentMessage["budget"];
-
     commitSend(
       c.store,
       t,
       () => {
-        if (options.budget) budget = changeCostLimit(t, options.budget);
         write();
         c.archives.records.unarchive(t);
         save();
@@ -84,7 +80,7 @@ export async function acceptSend(
       options.request_id,
     );
 
-    return { task: t, message_id: m.id, state, budget };
+    return { task: t, message_id: m.id, state };
   };
 
   if (followUpHeld(t)) {

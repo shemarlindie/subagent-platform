@@ -122,7 +122,7 @@ export function waitingOn(
       next_step:
         isBudgetFailure(task.error_code) &&
         task.budget_raised_for_turn !== task.turn
-          ? "Ask the user whether to raise or remove the cost limit, then pass budget with send_message."
+          ? "Ask the user whether to raise or remove the cost limit, then call update_budget and send_message."
           : "Use send_message to continue.",
       ...held,
     };

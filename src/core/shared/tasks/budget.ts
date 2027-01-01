@@ -1,9 +1,8 @@
 import type { BudgetChange, Task } from "./model.ts";
 
 /**
- * Raises or removes a task's cost limit, under the same rules with or without
- * a message. Repeating the current limit changes nothing while some of it is
- * left. Returns what to report to the user.
+ * Raises or removes a task's cost limit. Repeating the current limit changes
+ * nothing while some of it is left. Returns what to report to the user.
  */
 export function changeCostLimit(task: Task, { max_cost_usd }: BudgetChange) {
   const previous = task.budget.max_cost_usd;
@@ -28,7 +27,6 @@ export function changeCostLimit(task: Task, { max_cost_usd }: BudgetChange) {
   }
 
   if (max_cost_usd !== previous) {
-    // A rejected send restores the original budget object.
     task.budget = { ...task.budget, max_cost_usd };
     task.budget_raised_for_turn = task.turn;
   }
