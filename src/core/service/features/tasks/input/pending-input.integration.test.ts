@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { task as runningTask } from "../../../../shared/tasks/activity/activity-timeline-test-harness.ts";
-import type { ProviderTaskPolicy } from "../../providers/task-policy.ts";
+import { executionTaskPolicy } from "../../providers/task-policy.ts";
 import { captureTiming } from "../runtime/timing-test-harness.ts";
 import { testStore } from "../storage/store-test-harness.ts";
 import { PendingInput, UNEXPECTED_ANSWER } from "./pending-input.ts";
@@ -20,15 +20,10 @@ async function setup() {
   const task = runningTask("running");
   store.save(task);
 
-  const policy = {
-    inputKind: () => "permission",
-    decideInput: () => undefined,
-  } as unknown as ProviderTaskPolicy;
-
   const input = new PendingInput(
     task,
     store,
-    policy,
+    () => executionTaskPolicy,
     new AbortController().signal,
   );
 

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute } from "node:path";
+import { basename, dirname } from "node:path";
 
 import { and, eq, inArray } from "drizzle-orm";
 
@@ -14,6 +14,7 @@ import {
   accessibleRealpath,
   ProjectTargetError,
   RepositoryNotApproved,
+  SubfolderError,
   within,
   type Workspaces,
 } from "../workspaces/workspace.ts";
@@ -147,10 +148,6 @@ export class Projects {
     kind: "repository" | "parent" = "repository",
     { exact, name, authorize }: Registration = {},
   ) {
-    if (!isAbsolute(path)) {
-      throw new Error("Enter an absolute folder path.");
-    }
-
     const actual = await accessibleRealpath(path);
 
     if (exact && actual !== path) {
@@ -165,9 +162,7 @@ export class Projects {
       if (root === undefined) {
         await assertPlainFolderAllowed(actual);
       } else if (root !== actual) {
-        throw new Error(
-          `${actual} is inside the Git repository ${root}. Add ${root} instead.`,
-        );
+        throw new SubfolderError(root);
       }
     }
 
@@ -436,7 +431,6 @@ export class Projects {
 
   /** Only a freshly verified link can supply a main checkout for the recheck. */
   async access(path: string) {
-    if (!isAbsolute(path)) throw new Error("Use an absolute repository path");
     this.refresh();
 
     const { repository, inheritedFrom } = await this.workspaces.access(path);

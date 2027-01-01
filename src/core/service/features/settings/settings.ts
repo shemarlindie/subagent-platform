@@ -353,11 +353,8 @@ export class Settings {
 
     const provider = settingAt(set, "task.provider");
 
-    if (
-      provider !== undefined &&
-      !this.providers().includes(scalarText(provider))
-    ) {
-      throw new Error(providerUnavailable(scalarText(provider)));
+    if (typeof provider === "string" && !this.providers().includes(provider)) {
+      throw new Error(providerUnavailable(provider));
     }
 
     // Synchronous read/merge/write preserves omitted fields across concurrent requests.

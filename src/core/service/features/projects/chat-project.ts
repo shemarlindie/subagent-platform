@@ -241,7 +241,7 @@ async function otherProject(c: Control, actual: string) {
     const checkout = await gitWorkTreeRoot(actual);
 
     if (checkout && checkout !== actual) {
-      throw new SubfolderError(checkout, { cause: error });
+      throw new SubfolderError(checkout);
     }
 
     if (checkout && roots.some((row) => row.kind === "parent")) throw error;
@@ -264,10 +264,6 @@ export async function sessionProject(
   if (!candidate || !directory) throw new Error(missingSessionProject);
 
   const root = candidate.repository;
-
-  if (repository !== undefined && !isAbsolute(repository)) {
-    throw new ProjectTargetError("Use an absolute repository path");
-  }
 
   const path = repository ?? fileURLToPath(directory);
   const actual = await accessibleRealpath(path);

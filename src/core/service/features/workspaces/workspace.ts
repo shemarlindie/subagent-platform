@@ -64,10 +64,9 @@ export class ProjectTargetError extends Error {
 export class SubfolderError extends ProjectTargetError {
   override name = "SubfolderError";
 
-  constructor(root: string, options?: ErrorOptions) {
+  constructor(root: string) {
     super(
       `This folder is inside the Git repository ${root}. Use ${root} instead.`,
-      options,
     );
   }
 }
@@ -96,6 +95,10 @@ export class RepositoryNotApproved extends ProjectTargetError {
  * and file permissions both surface here, so the user learns what to change.
  */
 export async function accessibleRealpath(path: string) {
+  if (!isAbsolute(path)) {
+    throw new ProjectTargetError("Use an absolute folder path.");
+  }
+
   try {
     const actual = await realpath(path);
 
@@ -305,7 +308,7 @@ export class Workspaces {
               `${t.revision}^{commit}`,
             ]).catch((cause: unknown) => {
               throw new Error(
-                `Git can't find ${t.revision} in this project. Check the branch or commit name.`,
+                `Git can't find a commit for ${t.revision} in this project. Check the branch or commit name.`,
                 { cause },
               );
             })

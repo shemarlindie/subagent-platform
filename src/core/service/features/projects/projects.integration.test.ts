@@ -20,7 +20,10 @@ import { Control } from "../tasks/runtime/control.ts";
 import * as checkout from "../workspaces/checkout.ts";
 import * as gitProbes from "../workspaces/git.ts";
 import { git } from "../workspaces/git.ts";
-import { RepositoryNotApproved } from "../workspaces/workspace.ts";
+import {
+  RepositoryNotApproved,
+  SubfolderError,
+} from "../workspaces/workspace.ts";
 import { projectFixture as fixture } from "./projects-test-harness.ts";
 
 // Worker threads don't pass a stubbed HOME to the native homedir().
@@ -316,12 +319,7 @@ test("the picker requires user authority and valid registrations persist across 
   const nested = join(repository, "src");
   await mkdir(nested);
 
-  await assert.rejects(
-    register(nested),
-    (error: Error) =>
-      error.message.includes("inside the Git repository") &&
-      error.message.includes(`Add ${repository} instead`),
-  );
+  await assert.rejects(register(nested), new SubfolderError(repository));
 
   assert.deepEqual(f.projects.list(), []);
   await register(repository);
@@ -549,7 +547,7 @@ test("tasks and interrupted continuations stay bound to the chosen project", asy
 
   await assert.rejects(
     f.start("relative/project", "relative"),
-    /absolute repository path/,
+    /absolute folder path/,
   );
 
   assert.equal(f.store.all().length, 0);

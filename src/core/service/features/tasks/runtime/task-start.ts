@@ -16,7 +16,6 @@ import {
 } from "../../../../shared/tasks/model.ts";
 import { now } from "../../../../shared/time.ts";
 import { PolicyRejectedError } from "../../../platform/logging/error-metadata.ts";
-import { providerUnavailable } from "../../providers/registration.ts";
 import type { Provider } from "../../providers/types.ts";
 import type { SettingsHost } from "../../settings/settings.ts";
 import { linkedCheckout } from "../../workspaces/checkout.ts";
@@ -67,8 +66,7 @@ async function requestedTask(
   );
 
   assertSelectedProviderOptions(parsed.provider, parsed.provider_options);
-  const provider = c.providers.get(parsed.provider);
-  if (!provider) throw new Error(providerUnavailable(parsed.provider));
+  const provider = c.provider(parsed.provider);
   const defaults = c.settings.shared(owner);
   const explicitEffort = isChoice(asked.reasoning_effort);
 
@@ -261,8 +259,7 @@ export async function startTask(
     throw new Error("The checkout changed. Review the draft again.");
   }
 
-  const provider = c.providers.get(task.provider);
-  if (!provider) throw new Error(providerUnavailable(task.provider));
+  const provider = c.provider(task.provider);
 
   return guard.start(access, async (check) => {
     const result = await prepareStart(c, provider, task, check, answer);

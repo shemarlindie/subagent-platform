@@ -21,6 +21,7 @@ import { logError, logEvent } from "../../../platform/logging/logger.ts";
 import { Attachments } from "../../attachments/attachments.ts";
 import { moveLegacyAttachments } from "../../attachments/legacy-folder.ts";
 import { projectManager, type Projects } from "../../projects/projects.ts";
+import { providerUnavailable } from "../../providers/registration.ts";
 import { type Provider } from "../../providers/types.ts";
 import { Settings } from "../../settings/settings.ts";
 import { Visuals } from "../../visuals/visuals.ts";
@@ -402,10 +403,11 @@ export class Control {
 
     const { signal } = a.abort;
 
-    const worker = this.providers.get(t.provider);
+    let provider: Provider | undefined;
 
     try {
-      const provider = validateBudgets(worker, t);
+      provider = this.provider(t.provider);
+      validateBudgets(provider, t);
       delete t.retry_pending;
 
       const output = await runTaskTurn(this, a, provider, begin);
@@ -414,7 +416,7 @@ export class Control {
       a.reply = rootReply(a, output);
       t.status = "completed";
     } catch (caught) {
-      recordTurnFailure(this.store, a, caught, !!worker?.retainsExecution);
+      recordTurnFailure(this.store, a, caught, !!provider?.retainsExecution);
     } finally {
       const outcome = t.status;
 
@@ -426,7 +428,7 @@ export class Control {
           a,
           begin,
           costBefore,
-          worker,
+          provider,
           this.approved(t),
           this.queueWaits,
         );
@@ -442,6 +444,14 @@ export class Control {
 
   busy(task: Task) {
     return this.active.has(task.id) || busyStatuses.includes(task.status);
+  }
+
+  /** The provider with this ID. Throws if the service doesn't run it. */
+  provider(id: string) {
+    const provider = this.providers.get(id);
+    if (!provider) throw new Error(providerUnavailable(id));
+
+    return provider;
   }
 
   /** Whether the task's provider runs a message's slash command. */
@@ -968,7 +978,9 @@ export class Control {
   ) {
     const t = this.executionTask(owner, id);
 
-    if (t.pending_input?.id !== requestId) {
+    const a = this.active.get(id);
+
+    if (!a || t.pending_input?.id !== requestId) {
       throw new Error(UNEXPECTED_ANSWER);
     }
 
@@ -977,9 +989,6 @@ export class Control {
         "This permission requires user approval; use the approval buttons in the panel",
       );
     }
-
-    const a = this.active.get(id);
-    if (!a) throw new Error(UNEXPECTED_ANSWER);
 
     a.input.submit({ approved, input, message, authority });
 

@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import type { InputAuthority, Task } from "../../../../shared/tasks/model.ts";
-import { providerUnavailable } from "../../providers/registration.ts";
 import type { ProviderTaskPolicy } from "../../providers/task-policy.ts";
 import type { RunContext } from "../../providers/types.ts";
 import {
@@ -17,6 +16,8 @@ import type { Store } from "../storage/store.ts";
 type InputDecision = Awaited<ReturnType<RunContext["input"]>> & {
   authority: InputAuthority;
 };
+
+type PendingRequest = NonNullable<Task["pending_input"]>;
 
 /** Why an answer fails when it doesn't fit what the task waits for. */
 export const UNEXPECTED_ANSWER =
@@ -67,8 +68,7 @@ export class PendingInput {
   constructor(
     private task: Task,
     private store: Store,
-    /** Absent when the task's provider is no longer enabled, so its turn fails. */
-    private policy: ProviderTaskPolicy | undefined,
+    private policy: () => ProviderTaskPolicy,
     private abortSignal: AbortSignal,
   ) {}
 
@@ -96,8 +96,7 @@ export class PendingInput {
 
     if (inputSignal.aborted) throw new Error("Input interrupted");
 
-    const policy = this.policy;
-    if (!policy) throw new Error(providerUnavailable(t.provider));
+    const policy = this.policy();
     const kind = policy.inputKind(tool);
 
     const approved =
@@ -132,7 +131,15 @@ export class PendingInput {
     try {
       await waitForInputSlot(previous, inputSignal);
       inputSignal.throwIfAborted();
-      const id = randomUUID();
+
+      const request: PendingRequest = {
+        id: randomUUID(),
+        ...(requiredDecider && { required_decider: requiredDecider }),
+        tool,
+        kind,
+        input,
+        ...(presentation && { presentation }),
+      };
 
       this.store.taskTransaction(t, () => {
         t.status = "waiting";
@@ -140,20 +147,9 @@ export class PendingInput {
         t.waiting_reason =
           kind === "question" ? "waiting_for_user" : "waiting_for_permission";
 
-        t.pending_input = {
-          id,
-          ...(requiredDecider && { required_decider: requiredDecider }),
-          tool,
-          kind,
-          input,
-          ...(presentation && { presentation }),
-        };
-
+        t.pending_input = request;
         this.store.save(t);
-
-        this.store.event(t, "agent.input_required", {
-          request: t.pending_input,
-        });
+        this.store.event(t, "agent.input_required", { request });
       });
 
       shown = this.waitingSince = performance.now();
@@ -166,7 +162,7 @@ export class PendingInput {
           };
 
           this.resolveInput = (decision) => {
-            this.saveDecision(decision);
+            this.saveDecision(request, decision);
             inputSignal.removeEventListener("abort", onAbort);
             this.resolveInput = undefined;
             resolve(decision);
@@ -179,7 +175,7 @@ export class PendingInput {
 
       if (response) return response;
 
-      if (t.pending_input?.id === id) {
+      if (t.pending_input?.id === request.id) {
         clearPendingInput(t);
         t.status = "running";
         this.store.save(t);
@@ -196,10 +192,11 @@ export class PendingInput {
     }
   };
 
-  private saveDecision({ approved, input, authority }: InputDecision) {
+  private saveDecision(
+    request: PendingRequest,
+    { approved, input, authority }: InputDecision,
+  ) {
     const t = this.task;
-    const request = t.pending_input;
-    if (!request) throw new Error(UNEXPECTED_ANSWER);
 
     const answers =
       request.kind === "question" && approved

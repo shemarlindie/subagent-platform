@@ -249,7 +249,7 @@ function registerProject(
   options: PreviewOptions,
 ) {
   if (typeof path !== "string" || !path.startsWith("/")) {
-    throw new Error("Enter an absolute folder path.");
+    throw new Error("Use an absolute folder path.");
   }
 
   const repository = path.replace(/\/+$/, "") || "/";
@@ -264,16 +264,14 @@ function registerProject(
   const projects = projectsWith(options);
 
   // A folder inside a known repository is not its Git root.
-  const outer = projects.find(
-    ({ repository: root, kind }) =>
-      kind === "repository" && repository.startsWith(`${root}/`),
-  );
+  const root = projects.find(
+    (row) =>
+      row.kind === "repository" && repository.startsWith(`${row.repository}/`),
+  )?.repository;
 
-  if (outer) {
-    const root = outer.repository;
-
+  if (root) {
     throw new Error(
-      `${repository} is inside the Git repository ${root}. Add ${root} instead.`,
+      `This folder is inside the Git repository ${root}. Use ${root} instead.`,
     );
   }
 
