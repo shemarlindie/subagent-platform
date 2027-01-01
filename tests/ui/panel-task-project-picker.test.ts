@@ -128,14 +128,14 @@ test("task project registration failure preserves the selected project and draft
   const { transport, user } = await setupDelegate(t, (transport) =>
     configureProjectRegistration(transport, {
       picked: "/repo/new/src",
-      registerError: "Use repository root",
+      registerError: "Registration failed",
     }),
   );
 
   const dialog = await screen.findByRole("dialog");
   await enterTask(user, "Keep this description after registration failure");
   await user.click(within(dialog).getByRole("button", { name: "Browse…" }));
-  await within(dialog).findByText("Use repository root");
+  await within(dialog).findByText("Registration failed");
 
   assert.equal(selectedProjectPath(), "/repo/a");
 

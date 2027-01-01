@@ -91,7 +91,9 @@ export async function lease(data: string) {
       const pid = Number(recorded);
 
       if (!Number.isSafeInteger(pid) || pid <= 0) {
-        throw new Error("Invalid service lock; inspect before removing");
+        throw new Error(
+          `The service lock is invalid. If no service is running, remove ${file}`,
+        );
       }
 
       const staleSelfPid = pid === process.pid && !activeLeases.has(file);

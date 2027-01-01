@@ -66,8 +66,7 @@ async function requestedTask(
   );
 
   assertSelectedProviderOptions(parsed.provider, parsed.provider_options);
-  const provider = c.providers.get(parsed.provider);
-  if (!provider) throw new Error("Provider is not enabled");
+  const provider = c.provider(parsed.provider);
   const defaults = c.settings.shared(owner);
   const explicitEffort = isChoice(asked.reasoning_effort);
 
@@ -260,8 +259,7 @@ export async function startTask(
     throw new Error("The checkout changed. Review the draft again.");
   }
 
-  const provider = c.providers.get(task.provider);
-  if (!provider) throw new Error("Provider is not enabled");
+  const provider = c.provider(task.provider);
 
   return guard.start(access, async (check) => {
     const result = await prepareStart(c, provider, task, check, answer);

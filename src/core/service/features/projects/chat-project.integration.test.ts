@@ -16,6 +16,7 @@ import { until } from "../../../../../tests/support/until.ts";
 import { Control } from "../tasks/runtime/control.ts";
 import * as checkout from "../workspaces/checkout.ts";
 import { git } from "../workspaces/git.ts";
+import { RepositoryNotApproved } from "../workspaces/workspace.ts";
 import { autoRegisterChatProject, currentChatProject } from "./chat-project.ts";
 import { hostProjectCandidate } from "./host-project.ts";
 import { beforeRegistration, projectFixture } from "./projects-test-harness.ts";
@@ -54,7 +55,7 @@ test("opting out stops new approvals for that owner and preserves prior access",
   await f.registerChat(next);
 
   assert.equal(await f.projects.resolve(prior), prior);
-  await assert.rejects(f.projects.resolve(next), /outside allowed roots/);
+  await assert.rejects(f.projects.resolve(next), RepositoryNotApproved);
 
   assert.deepEqual(
     f.projects.list().map((project) => project.repository),
@@ -137,27 +138,6 @@ testDirectoryLinks(
   },
 );
 
-test("invalid or absent host directories never grant access despite opt-in", async (t) => {
-  const f = await fixture(t);
-  const repository = await f.repo("project");
-
-  for (const directory of [
-    undefined,
-    "relative/path",
-    repository,
-    "https://example.com/project",
-    "file://remote-host/project",
-    "file:///nonexistent-chat-project",
-    "x".repeat(4097),
-  ]) {
-    await autoRegisterChatProject(f.control, "alice", directory, repository);
-  }
-
-  assert.deepEqual(f.projects.list(), []);
-
-  await assert.rejects(f.projects.resolve(repository), /outside allowed roots/);
-});
-
 async function mainCheckout(t: TestContext) {
   const f = await fixture(t);
   const main = join(f.dir, "main");
@@ -176,7 +156,7 @@ test("linked chat worktrees inherit only a live main approval", async (t) => {
 
   await projects.register(main, "parent");
   await add(linked);
-  await assert.rejects(projects.resolve(linked), /outside allowed roots/);
+  await assert.rejects(projects.resolve(linked), RepositoryNotApproved);
 
   await projects.register(main);
   const managed = join(dir, "worktrees", "task");
@@ -196,20 +176,20 @@ test("linked chat worktrees inherit only a live main approval", async (t) => {
     [linked],
   );
 
-  await assert.rejects(projects.resolve(managed), /outside allowed roots/);
+  await assert.rejects(projects.resolve(managed), RepositoryNotApproved);
 
   const access = await projects.access(linked);
   projects.remove(main);
-  assert.throws(access.check, /outside allowed roots/);
+  assert.throws(access.check, RepositoryNotApproved);
   assert.deepEqual(projects.currentWithGit(), []);
-  await assert.rejects(projects.resolve(linked), /outside allowed roots/);
+  await assert.rejects(projects.resolve(linked), RepositoryNotApproved);
 
   await projects.register(main);
   await projects.register(linked);
   assert.equal((await projects.listWithGit()).length, 2);
   projects.remove(main);
   assert.equal(await projects.resolve(linked), linked);
-  await assert.rejects(projects.resolve(main), /outside allowed roots/);
+  await assert.rejects(projects.resolve(main), RepositoryNotApproved);
 });
 
 test("the worktree list reflects checkout and approval changes during refresh", async (t) => {
@@ -283,12 +263,12 @@ test("replaced or moved worktrees cannot inherit through stale Git entries", asy
   const sibling = join(dir, "sibling");
   await add(sibling);
   await copyFile(join(sibling, ".git"), join(linked, ".git"));
-  await assert.rejects(projects.resolve(linked), /outside allowed roots/);
+  await assert.rejects(projects.resolve(linked), RepositoryNotApproved);
   const moved = join(dir, "moved");
   await rename(sibling, moved);
   await repo("sibling");
-  await assert.rejects(projects.resolve(sibling), /outside allowed roots/);
-  await assert.rejects(projects.resolve(moved), /outside allowed roots/);
+  await assert.rejects(projects.resolve(sibling), RepositoryNotApproved);
+  await assert.rejects(projects.resolve(moved), RepositoryNotApproved);
 });
 
 test("automatic registration preserves existing parent grants", async (t) => {

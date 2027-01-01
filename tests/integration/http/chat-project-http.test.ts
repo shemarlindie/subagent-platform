@@ -13,6 +13,7 @@ import {
 } from "../../../src/core/service/features/projects/projects-test-harness.ts";
 import type { Projects } from "../../../src/core/service/features/projects/projects.ts";
 import { Control } from "../../../src/core/service/features/tasks/runtime/control.ts";
+import { SubfolderError } from "../../../src/core/service/features/workspaces/workspace.ts";
 import type { PanelOutput } from "../../../src/core/shared/panel/panel-contract.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
@@ -254,7 +255,7 @@ test("Codex rejects a subfolder target before approving the discovered root", as
 
     assert.equal(
       (await refused.json()).error,
-      `Use the repository root ${repository}`,
+      new SubfolderError(repository).message,
     );
 
     assert.deepEqual(registered(f), []);
@@ -506,7 +507,7 @@ test("Claude Code checks the requested project on every start without registerin
 
     assert.equal(
       (await response.json()).error,
-      `Use the checkout root ${root}.`,
+      new SubfolderError(root).message,
     );
   }
 

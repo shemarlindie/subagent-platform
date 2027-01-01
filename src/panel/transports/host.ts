@@ -112,7 +112,7 @@ export class HostTransport implements Transport {
     args: Record<string, unknown> = {},
     signal?: AbortSignal,
   ): Promise<T> {
-    if (this.disposed) throw new Error("The panel has closed.");
+    this.assertOpen();
 
     const options = toolRequestOptions(name, args);
 
@@ -147,8 +147,12 @@ export class HostTransport implements Transport {
     this.disposed = true;
   }
 
-  async send(text: string) {
+  private assertOpen() {
     if (this.disposed) throw new Error("The panel has closed.");
+  }
+
+  async send(text: string) {
+    this.assertOpen();
 
     const result = await this.app.sendMessage({
       role: "user",
@@ -163,25 +167,25 @@ export class HostTransport implements Transport {
   }
 
   async share(structuredContent: Record<string, unknown>) {
-    if (this.disposed) throw new Error("The panel has closed.");
+    this.assertOpen();
     await this.app.updateModelContext({ structuredContent });
   }
 
   async openLink(url: string) {
-    if (this.disposed) throw new Error("The panel has closed.");
+    this.assertOpen();
     const result = await this.app.openLink({ url });
     if (result.isError) throw new Error("The host declined to open the link.");
   }
 
   async openFile(path: string) {
-    if (this.disposed) throw new Error("The panel has closed.");
+    this.assertOpen();
     const files = this.extensions.files;
     if (!files) throw new Error("This host can't open files.");
     await files.open(path);
   }
 
   async saveFile(file: File): Promise<SaveResult> {
-    if (this.disposed) throw new Error("The panel has closed.");
+    this.assertOpen();
     if (!this.app.getHostCapabilities()?.downloadFile) return "unsupported";
 
     const result = await this.app.downloadFile(
@@ -205,7 +209,7 @@ export class HostTransport implements Transport {
   }
 
   async expand() {
-    if (this.disposed) throw new Error("The panel has closed.");
+    this.assertOpen();
     const context = this.app.getHostContext();
 
     if (context?.availableDisplayModes?.includes("fullscreen")) {
