@@ -3,13 +3,12 @@ import { checkWaitingLimit } from "../../../../shared/tasks/conversation/waiting
 import {
   busyStatuses,
   type QueuedMessage,
-  type Sender,
   type Task,
   type TaskMessage,
 } from "../../../../shared/tasks/model.ts";
 import {
   checkDelivery,
-  editedMessage,
+  checkEdit,
   removableMessages,
   restorableMessages,
   withMessageAt,
@@ -22,18 +21,14 @@ import { costLimitReached } from "./budget.ts";
 import type { QueueCause, QueueWaits } from "./queue-wait.ts";
 import { uncertainSteer } from "./steer-delivery.ts";
 
-/** A message as events record it. */
-const sentMessage = ({ id, message, from, original }: TaskMessage) => ({
-  message_id: id,
-  message,
-  from,
-  original,
-});
-
 /** The queue as `task.queue_changed` records it. */
 export function queueSnapshot(t: Task) {
   return {
-    queue: t.queue.map(sentMessage),
+    queue: t.queue.map((m) => ({
+      message_id: m.id,
+      message: m.message,
+      from: m.from,
+    })),
     paused: !!t.queue_paused,
   };
 }
@@ -168,7 +163,12 @@ export function recordMessage(
   m: TaskMessage,
   delivery: QueuedMessage["delivery"],
 ) {
-  store.event(t, "task.instruction", { ...sentMessage(m), delivery });
+  store.event(t, "task.instruction", {
+    message_id: m.id,
+    message: m.message,
+    from: m.from,
+    delivery,
+  });
 }
 
 /** Records a queued message as sent, for the turn it starts. */
@@ -353,20 +353,14 @@ export function editQueuedMessage(
   store: Store,
   t: Task,
   messageId: string,
-  edit: QueuedEdit,
-  by: Sender,
+  { previous, message }: QueuedEdit,
 ) {
   const m = queuedMessage(t, messageId);
 
-  if (m.recorded) {
-    throw new Error("A steer the worker already has can't be edited.");
-  }
-
-  const edited = editedMessage(m, edit, by);
-  if (edited === m) return;
+  checkEdit(m, previous);
 
   commitQueue(store, t, () => {
-    t.queue = t.queue.map((item) => (item === m ? edited : item));
+    m.message = message;
   });
 }
 

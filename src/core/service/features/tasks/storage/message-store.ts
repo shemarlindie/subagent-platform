@@ -30,7 +30,6 @@ function decodeMessage(row: MessageRow): TaskMessage {
     id: row.message_id,
     message: row.message,
     from: row.sender,
-    ...(row.original_message !== null && { original: row.original_message }),
     ...(row.submission && { submission: row.submission }),
     ...(row.attachment_titles && { attachment_titles: row.attachment_titles }),
   };
@@ -73,7 +72,6 @@ const steerColumns = (m: TaskMessage, position: number) => ({
   state: "steering" as const,
   position,
   message: m.message,
-  original_message: m.original ?? null,
   delivery: "steer" as const,
   recorded: true,
   submission: m.submission ?? null,

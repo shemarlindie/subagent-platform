@@ -1,4 +1,4 @@
-import type { QueuedMessage, Sender, TaskView } from "./model.ts";
+import type { QueuedMessage, TaskView } from "./model.ts";
 
 /** What a queue change returns: enough to see its effect without the whole task. */
 export const queueState = (task: TaskView) => ({
@@ -28,26 +28,17 @@ export type QueueRestore = QueueState & { restored: string[] };
 /** A queued message's new text, and the text it replaces. */
 export type QueuedEdit = { previous: string; message: string };
 
-/**
- * The queued message with its new text. The sender stays, and their own text is
- * kept while the other author's edit replaces it.
- */
-export function editedMessage(
-  m: QueuedMessage,
-  { previous, message }: QueuedEdit,
-  by: Sender,
-): QueuedMessage {
+/** Refuses an edit of a steer the worker has, or of text that changed since. */
+export function checkEdit(m: QueuedMessage, previous: string) {
+  if (m.recorded) {
+    throw new Error("A steer the worker already has can't be edited.");
+  }
+
   if (m.message !== previous) {
     throw new Error(
       "That message was edited since you read it, so your change wasn't saved. Read its latest text, then edit it again.",
     );
   }
-
-  if (message === previous) return m;
-  const original = m.original ?? m.message;
-  const theirs = by === m.from || message === original;
-
-  return { ...m, message, original: theirs ? undefined : original };
 }
 
 /** The queue with a message at `index`. Steers the worker already has come first. */

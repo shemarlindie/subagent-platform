@@ -18,14 +18,10 @@ const taskTurnEndedPayloadSchema = z.object({
   cost_usd: z.number().nullable(),
 });
 
-const taskSentMessageSchema = z.object({
+const taskInstructionPayloadSchema = z.object({
   message_id: z.string(),
   message: z.string(),
   from: z.union([z.literal("user"), z.literal("parent")]),
-  original: z.string().optional(),
-});
-
-const taskInstructionPayloadSchema = taskSentMessageSchema.extend({
   delivery: z.union([
     z.literal("steer"),
     z.literal("queue"),
@@ -34,7 +30,13 @@ const taskInstructionPayloadSchema = taskSentMessageSchema.extend({
 });
 
 const taskQueueChangedPayloadSchema = z.object({
-  queue: z.array(taskSentMessageSchema),
+  queue: z.array(
+    z.object({
+      message_id: z.string(),
+      message: z.string(),
+      from: z.union([z.literal("user"), z.literal("parent")]),
+    }),
+  ),
   paused: z.boolean(),
 });
 

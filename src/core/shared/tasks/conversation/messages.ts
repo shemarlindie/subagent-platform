@@ -47,8 +47,6 @@ export type ConversationMessage = {
    */
   kind: "request" | "message" | "reply" | "visual";
   text: string;
-  /** The sender's text, when the other author edited the queued message. */
-  original?: string;
   delivery?: Delivery;
   /** A steer the running turn hasn't taken, or one waiting in the queue. */
   state?: "pending_steer" | "queued";
@@ -121,14 +119,15 @@ export function conversation(
     if (view.type === "task.started") {
       turn = view.data.turn;
     } else if (view.type === "task.instruction") {
-      const { message_id: id, message: text, ...sent } = view.data;
+      const { message_id: id, from, message: text, delivery } = view.data;
 
       messages.push({
         ...position,
         kind: "message",
         id,
+        from,
         text,
-        ...sent,
+        delivery,
         ...waiting.get(id),
       });
     } else if (view.type === "agent.message") {

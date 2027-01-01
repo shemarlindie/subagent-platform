@@ -143,10 +143,6 @@ test("tools reject unknown fields, and their names mark app-only tools and fit t
   }
 
   await expect(
-    callTool({} as Control, "alice", "app_edit_queued_message", {}, testHost),
-  ).rejects.toThrow(/User tools require a user interface/);
-
-  await expect(
     callTool({} as Control, "alice", "app_save_settings_file", {}, testHost),
   ).rejects.toThrow(/User tools require a user interface/);
 });
@@ -429,7 +425,7 @@ test("a confirmed rejected send preserves its message and permits changed delive
   expect(store.get(task.id, "alice").queue).toHaveLength(1);
 });
 
-test("delivery, sender and queue ownership follow the calling tool", async () => {
+test("delivery and sender follow the calling tool", async () => {
   const { store, parent, user, start } = await setup();
 
   const t = await start("[input]");
@@ -475,7 +471,7 @@ test("delivery, sender and queue ownership follow the calling tool", async () =>
 
   // The panel still shows the text the agent replaced.
   await expect(
-    user("app_edit_queued_message", { ...edit, message: "By user" }),
+    user("edit_queued_message", { ...edit, message: "By user" }),
   ).rejects.toThrow(/edited since you read it/);
 
   await parent("remove_queued_messages", {
@@ -488,7 +484,6 @@ test("delivery, sender and queue ownership follow the calling tool", async () =>
       id: mine.message_id,
       message: "By parent",
       from: "user",
-      original: "Queued by user",
       delivery: "queue",
     },
   ]);
@@ -520,7 +515,7 @@ test("undo restores removed queued messages with their identity, and never start
   const second = await queue(user, "app_send_message", "From user");
   const third = await queue(user, "app_send_message", "Last");
 
-  await user("app_edit_queued_message", {
+  await user("edit_queued_message", {
     task_id: t.id,
     message_id: first,
     previous: "From parent",
@@ -529,7 +524,6 @@ test("undo restores removed queued messages with their identity, and never start
 
   const queued = () => store.get(t.id, "alice").queue;
   const before = queued();
-  expect(before[0]?.original).toBe("From parent");
 
   const remove = (...ids: string[]) =>
     parent<QueueRemoval>("remove_queued_messages", {

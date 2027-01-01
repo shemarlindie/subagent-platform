@@ -1,1 +1,0 @@
-ALTER TABLE `task_messages` ADD `original_message` text;

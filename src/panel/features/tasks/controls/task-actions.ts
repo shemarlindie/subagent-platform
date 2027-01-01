@@ -228,7 +228,7 @@ export class TaskActions {
   /** Changes a queued message from the text the user saw, unless it changed since. */
   editQueued(task: Task, messageId: string, previous: string, message: string) {
     const edit = (from: string, to: string) =>
-      this.runQueue(task.id, "app_edit_queued_message", {
+      this.runQueue(task.id, "edit_queued_message", {
         message_id: messageId,
         previous: from,
         message: to,

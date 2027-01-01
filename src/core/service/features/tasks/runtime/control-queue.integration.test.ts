@@ -5,7 +5,6 @@ import { expect, test, vi } from "vitest";
 import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { SendRejectedError } from "../../../../shared/tasks/conversation/send-errors.ts";
 import { WAITING_MESSAGE_LIMIT } from "../../../../shared/tasks/conversation/waiting-limit.ts";
-import type { Sender } from "../../../../shared/tasks/model.ts";
 import { callTool } from "../../../platform/server/tools.ts";
 import { Projects } from "../../projects/projects.ts";
 import type { RunContext } from "../../providers/types.ts";
@@ -120,45 +119,6 @@ test("a queued message waits when the project is removed during the turn", async
   c.resumeQueue("alice", t.id);
   await until(() => c.idle());
   assert.deepEqual(recorder.prompts.slice(1), ["Then write the docs"]);
-});
-
-test("an edit by the other author reaches the worker with the sender's own text", async () => {
-  const { c, store, task: t, recorder, turns } = await startHeldTask();
-
-  const queue = async (message: string, from: Sender) =>
-    (await c.send("alice", t.id, message, from, { delivery: "queue" }))
-      .message_id;
-
-  const edit = (id: string, previous: string, message: string, by: Sender) =>
-    c.editQueued("alice", t.id, id, { previous, message }, by);
-
-  const mine = await queue("Fix it\nsoon", "user");
-  const theirs = await queue("Check the docs", "parent");
-  const settled = await queue("Draft", "user");
-
-  await edit(mine, "Fix it\nsoon", "Fix the parser", "parent");
-  await edit(mine, "Fix the parser", "Fix the parser first", "parent");
-  await edit(theirs, "Check the docs", "Skip the docs", "user");
-  // Saving the same text leaves it the user's.
-  await edit(theirs, "Skip the docs", "Skip the docs", "parent");
-  // The sender's own edit makes the whole text theirs.
-  await edit(settled, "Draft", "Reworded", "parent");
-  await edit(settled, "Reworded", "Final wording", "user");
-
-  turns.release();
-  await until(() => c.idle());
-
-  assert.deepEqual(recorder.prompts.slice(1), [
-    "The user first wrote:\n\n> Fix it\n> soon\n\nBefore you received it, the parent agent replaced that text with this message:\n\nFix the parser first",
-    "The parent agent first wrote:\n\n> Check the docs\n\nBefore you received it, the user replaced that text with this message:\n\nSkip the docs",
-    "Final wording",
-  ]);
-
-  expect(eventData(store, t.id, "task.instruction")).toMatchObject([
-    { from: "user", original: "Fix it\nsoon" },
-    { from: "parent", original: "Check the docs" },
-    { from: "user", message: "Final wording" },
-  ]);
 });
 
 test("a steer the turn ends without taking starts the next turn from the front of the queue", async () => {
@@ -387,13 +347,10 @@ test("queued messages can be reordered behind the steers the worker already has"
   );
 
   await assert.rejects(
-    c.editQueued(
-      "alice",
-      t.id,
-      pending.id,
-      { previous: "Pending", message: "Changed" },
-      "user",
-    ),
+    c.editQueued("alice", t.id, pending.id, {
+      previous: "Pending",
+      message: "Changed",
+    }),
     /can't be edited/,
   );
 

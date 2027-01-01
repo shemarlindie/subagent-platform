@@ -646,7 +646,7 @@ test("a late list cannot undo a confirmed queue edit or change the next Undo", a
   });
 
   const deliver = await holdList(controller, transport);
-  const tool = "app_edit_queued_message";
+  const tool = "edit_queued_message";
 
   transport.handler = (name, args) => {
     if (name !== tool) return;

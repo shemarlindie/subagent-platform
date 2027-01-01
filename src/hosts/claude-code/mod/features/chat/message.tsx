@@ -4,7 +4,6 @@ import type { TurnOutcome } from "../../../../../core/shared/tasks/conversation/
 import { slashCommand } from "../../../../../core/shared/tasks/conversation/commands.ts";
 import type { ConversationMessage } from "../../../../../core/shared/tasks/conversation/messages.ts";
 import { citationParts } from "../../../../../panel/features/file-preview/markdown/codex-citations.ts";
-import { messageAuthor } from "../../../../../panel/features/tasks/chat/message-author.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Card } from "../../ui/card.tsx";
 import { Box, Text } from "../../ui/elements.ts";
@@ -34,19 +33,18 @@ function CommandText({ text, size = "body" }: CommandTextProps) {
 /** About 560 px in the desktop pane, matching the Codex panel. */
 const MAX_BUBBLE_COLUMNS = 66;
 
-type SentBubbleProps = Pick<ConversationMessage, "from" | "original"> & {
+type SentBubbleProps = {
+  parent: boolean;
   children: RenderChildren;
 };
 
 /** Leave room on the left and let short messages fit their contents. */
-export function SentBubble({ from, original, children }: SentBubbleProps) {
-  const author = messageAuthor({ from, original });
-
+export function SentBubble({ parent, children }: SentBubbleProps) {
   return (
     <Box flexDirection="column" gap="xs">
-      {author && (
+      {parent && (
         <Box justifyContent="flex-end">
-          <Help>{author}</Help>
+          <Help>Parent agent</Help>
         </Box>
       )}
       <Box
@@ -57,9 +55,7 @@ export function SentBubble({ from, original, children }: SentBubbleProps) {
           Math.floor(contentColumns() * 0.85),
         )}
       >
-        <Card appearance={from === "parent" ? "outline" : "filled"}>
-          {children}
-        </Card>
+        <Card appearance={parent ? "outline" : "filled"}>{children}</Card>
       </Box>
     </Box>
   );
@@ -70,7 +66,7 @@ function SentMessage({ message }: { message: ConversationMessage }) {
   const parent = message.from === "parent";
 
   return (
-    <SentBubble from={message.from} original={message.original}>
+    <SentBubble parent={parent}>
       {parent && !slashCommand(message.text) ? (
         <WorkerMarkdown text={message.text} />
       ) : (

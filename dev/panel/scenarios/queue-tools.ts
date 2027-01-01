@@ -7,11 +7,10 @@ import type {
   TaskMessage,
 } from "../../../src/core/shared/tasks/model.ts";
 import {
-  editedMessage,
+  checkEdit,
   removableMessages,
   restorableMessages,
   withMessageAt,
-  type QueuedEdit,
   type QueuePlacement,
 } from "../../../src/core/shared/tasks/queue-state.ts";
 import { composerMode } from "../../../src/panel/features/tasks/chat/chat-model.ts";
@@ -21,7 +20,7 @@ export const PREVIEW_QUEUE_TOOLS = [
   "app_send_message",
   "app_resolve_steer_delivery",
   "steer_queued_message",
-  "app_edit_queued_message",
+  "edit_queued_message",
   "move_queued_message",
   "remove_queued_messages",
   "restore_queued_messages",
@@ -110,12 +109,9 @@ export function previewQueueTool(
 
     const { delivery, recorded, ...steer } = message;
     task.pending_steers = [...task.pending_steers, steer];
-  } else if (name === "app_edit_queued_message") {
-    if (message.recorded) {
-      throw new Error("A steer the worker already has can't be edited.");
-    }
-
-    Object.assign(message, editedMessage(message, args as QueuedEdit, "user"));
+  } else if (name === "edit_queued_message") {
+    checkEdit(message, String(args.previous));
+    message.message = String(args.message);
   } else {
     if (message.recorded) {
       throw new Error("A steer the worker already has stays at the front.");

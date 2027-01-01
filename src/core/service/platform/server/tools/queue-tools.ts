@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import type { InputAuthority } from "../../../../shared/tasks/model.ts";
 import { queueState } from "../../../../shared/tasks/queue-state.ts";
 import type { Control } from "../../../features/tasks/runtime/control.ts";
 import { taskId, tool, type ToolContext } from "./definition.ts";
@@ -9,28 +8,24 @@ const messageId = z.string().max(200);
 const queuedMessage = taskId.extend({ message_id: messageId });
 const position = z.number().int().nonnegative();
 
-/** Both edit tools record who changed the text, so each passes its caller. */
-const editTool = (c: Control, owner: string, by: InputAuthority) =>
-  tool({
-    description:
-      "Replace a queued message's text before its turn starts. Write the new text yourself from the user's request. It keeps its sender, attachments and place.",
-    schema: queuedMessage.extend({
-      message: z.string().min(1).max(20000),
-      previous: z
-        .string()
-        .describe("The message value from the queue in get_task."),
-    }),
-    run: async ({ task_id, message_id, ...edit }) =>
-      queueState(await c.editQueued(owner, task_id, message_id, edit, by)),
-  });
-
 /**
  * The tools the agent and the panel share for a task's waiting messages,
  * whoever sent them.
  */
-export function agentQueueTools({ c, owner, authority }: ToolContext) {
+export function agentQueueTools({ c, owner }: ToolContext) {
   return {
-    edit_queued_message: editTool(c, owner, authority),
+    edit_queued_message: tool({
+      description:
+        "Replace a queued message's text before its turn starts. Write the new text yourself from the user's request. It keeps its sender, attachments and place.",
+      schema: queuedMessage.extend({
+        message: z.string().min(1).max(20000),
+        previous: z
+          .string()
+          .describe("The message value from the queue in get_task."),
+      }),
+      run: async ({ task_id, message_id, ...edit }) =>
+        queueState(await c.editQueued(owner, task_id, message_id, edit)),
+    }),
     move_queued_message: tool({
       description:
         "Move a queued message to a zero-based index, such as 0 to do it first.",
@@ -100,11 +95,6 @@ export function agentQueueTools({ c, owner, authority }: ToolContext) {
 /** App-only tools for queue changes that carry the user's authority. */
 export function queueTools(c: Control, owner: string) {
   return {
-    app_edit_queued_message: tool({
-      ...editTool(c, owner, "user"),
-      description:
-        "User interface only: change a queued message's text as the user, as edit_queued_message does.",
-    }),
     app_resolve_steer_delivery: tool({
       description:
         "User interface only: decide whether to submit a message whose earlier delivery is uncertain.",

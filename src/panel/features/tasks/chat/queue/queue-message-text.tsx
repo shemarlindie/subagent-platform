@@ -5,7 +5,6 @@ import type { TaskMessage } from "../../../../../core/shared/tasks/model.ts";
 import { useClampOverflow } from "../../../../shared/components/clamped-text/use-clamp-overflow.ts";
 import { TooltipWrapper } from "../../../../shared/components/tooltip.tsx";
 import { CommandText } from "../../shared/command-text.tsx";
-import { messageAuthor } from "../message-author.ts";
 
 type QueueMessageTextProps = {
   message: TaskMessage & { recorded?: boolean };
@@ -24,11 +23,12 @@ export const QueueMessageText = memo(function QueueMessageText({
   className,
 }: QueueMessageTextProps) {
   const text = message.message;
-  const author = messageAuthor(message);
 
   const content = (
     <>
-      {author && <span className="chat-queue-sender">{author} · </span>}
+      {message.from === "parent" && (
+        <span className="chat-queue-sender">Parent agent · </span>
+      )}
       {front && message.recorded && slashCommand(text) && (
         <span className="chat-queue-note">Runs next · </span>
       )}

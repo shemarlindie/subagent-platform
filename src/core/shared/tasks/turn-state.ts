@@ -12,8 +12,6 @@ const taskMessageSchema = z.looseObject({
   id: z.string(),
   message: z.string(),
   from: z.enum(["user", "parent"]),
-  /** The sender's text, when the other author's edit replaced it. */
-  original: z.string().optional(),
   submission: z.enum(["attempted", "absent", "uncertain"]).optional(),
   attachment_titles: z.array(z.string()).optional(),
 });

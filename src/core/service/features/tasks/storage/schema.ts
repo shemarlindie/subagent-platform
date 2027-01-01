@@ -308,8 +308,6 @@ export const taskMessages = sqliteTable(
     position: integer().notNull(),
     message: text().notNull(),
     sender: text({ enum: ["user", "parent"] }).notNull(),
-    /** The sender's text, when the other author's edit replaced it. */
-    original_message: text(),
     turn: integer(),
     /** How a waiting message was sent. Its instruction event keeps this for good. */
     delivery: text({ enum: deliveries }),

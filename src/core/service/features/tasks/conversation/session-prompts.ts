@@ -13,31 +13,6 @@ import type { Store } from "../storage/store.ts";
 /** Escapes the characters that would end a Markdown link's text early. */
 const linkText = (text: string) => text.replace(/[[\]\\]/g, "\\$&");
 
-/**
- * A message after the text its sender wrote, when the other author edited it.
- * The edited text comes last so it's clear which one to act on. A command has
- * to stay on its own.
- */
-function withOriginal({
-  message,
-  from,
-  original,
-}: Pick<TaskMessage, "message" | "from" | "original">) {
-  if (original === undefined || slashCommand(message)) return message;
-
-  const [sender, editor] =
-    from === "user"
-      ? ["The user", "the parent agent"]
-      : ["The parent agent", "the user"];
-
-  return [
-    `${sender} first wrote:`,
-    original.replace(/^/gm, "> "),
-    `Before you received it, ${editor} replaced that text with this message:`,
-    message,
-  ].join("\n\n");
-}
-
 /** Bounds the earlier conversation a new session's prompt carries. */
 const MAX_TRANSCRIPT_CHARS = 50_000;
 
@@ -166,7 +141,7 @@ export class SessionPrompts {
   delivered(t: Task, m: TaskMessage) {
     return this.withAttachments(
       t,
-      withOriginal(m),
+      m.message,
       this.attachments.list(t.id, m.id),
     );
   }
@@ -178,7 +153,7 @@ export class SessionPrompts {
     messages = this.store.messages.unsent(t.id),
   ) {
     return messages.map((m) =>
-      this.withAttachments(t, withOriginal(m), attached.get(m.id)),
+      this.withAttachments(t, m.message, attached.get(m.id)),
     );
   }
 
@@ -255,7 +230,7 @@ export class SessionPrompts {
 
         const message = this.withAttachments(
           t,
-          withOriginal(instruction),
+          instruction.message,
           attached.get(instruction.message_id),
         );
 
