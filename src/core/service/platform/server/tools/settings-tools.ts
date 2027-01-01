@@ -67,7 +67,7 @@ export function settingsTools(context: ToolContext) {
 
   return {
     app_get_settings: tool({
-      title: "Read settings page",
+      title: "Read settings in panel",
       readOnly: true,
       description:
         "User interface only: read the settings document, with the settings page's sections and each setting's default.",
@@ -76,7 +76,7 @@ export function settingsTools(context: ToolContext) {
       run: () => readSettings(context, "display"),
     }),
     app_update_settings: tool({
-      title: "Save settings page",
+      title: "Change settings from panel",
       description:
         "User interface only: save delegation defaults, including native permission mode and approval decision maker.",
       schema: updateInput,

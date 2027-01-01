@@ -66,7 +66,7 @@ export function userTools(context: ToolContext) {
     ...projectTools(c, owner),
     ...taskTools(context),
     app_set_review_servers: tool({
-      title: "Change servers for project review",
+      title: "Change MCP server access for project review",
       description:
         "User interface only. Change the server choice on a pending review.",
       schema: groupAnswer

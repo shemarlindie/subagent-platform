@@ -67,6 +67,7 @@ type Tool<S extends z.ZodType, R> = {
   readOnly?: boolean;
   /** Only trusted user interfaces may call this tool. */
   userOnly?: boolean;
+  /** Some inputs remove something no later call can restore or recreate. */
   destructive?: boolean;
   openWorld?: boolean;
   /** Returns a task and opens the panel inline beside the chat. */

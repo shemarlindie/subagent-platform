@@ -7,7 +7,7 @@ import { tool } from "./definition.ts";
 export function pendingUpdateTools(c: Control, owner: string) {
   return {
     app_mark_updates_seen: tool({
-      title: "Clear pending updates",
+      title: "Mark updates seen",
       description:
         "User interface only: clear worker updates pending for the parent chat, by event.",
       schema: z.strictObject({
