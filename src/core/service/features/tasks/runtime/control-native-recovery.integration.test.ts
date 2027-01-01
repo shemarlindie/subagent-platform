@@ -264,7 +264,7 @@ test("a rejected message waits for the next turn, and a rejected command doesn't
   );
 });
 
-test("a missing native session restarts with the message, but not with a command", async () => {
+test("a missing native session restarts with the message, but not with a command or an unchecked project", async () => {
   const { c, store, task, worker } = await completedTask();
   const run = vi.spyOn(worker, "run");
 
@@ -292,6 +292,22 @@ test("a missing native session restarts with the message, but not with a command
   await until(() => store.get(task.id, "alice").status === "completed");
   assert.equal(run.mock.calls.length, 4);
   assert.ok(!run.mock.calls[3]?.[1].endsWith("/compact\n\nGo on"));
+
+  run.mockImplementationOnce(async (ctx) => {
+    ctx.promptHeld();
+
+    Object.assign(worker, {
+      projectSettings: {
+        inspect: () => Promise.reject(new Error("Unavailable")),
+      },
+    });
+
+    throw new RunError("session_missing");
+  });
+
+  await c.send("alice", task.id, "Still waiting", "user");
+  await until(() => store.get(task.id, "alice").status === "failed");
+  assert.equal(store.messages.unsent(task.id)[0]?.message, "Still waiting");
 });
 
 test("a published root retains its slot and hands off the queued message exactly once", async () => {
@@ -410,25 +426,37 @@ test("a retained handoff leaves the message queued while the project can't be ch
   }
 });
 
-test("a restart completes a turn that already replied, and its queue goes on", async () => {
-  const { c, store, task } = await completedTask();
-  const started = Date.now() - 5000;
+test.each([false, true])(
+  "a restart completes a turn that already replied, and its queue goes on unless paused (paused %s)",
+  async (paused) => {
+    const { c, store, task } = await completedTask();
+    const started = Date.now() - 5000;
 
-  // The service stopped while the finished turn's subagents still ran.
-  store.save({
-    ...store.get(task.id, "alice"),
-    status: "running",
-    turn: 2,
-    run_started_at: new Date(started).toISOString(),
-    root_finished_at: new Date(started + 2000).toISOString(),
-    runtime_ms: 59_000,
-    queue: [
-      { id: "later", message: "later", from: "parent", delivery: "queue" },
-    ],
-  });
+    // The service stopped while the finished turn's subagents still ran.
+    store.save({
+      ...store.get(task.id, "alice"),
+      status: "running",
+      turn: 2,
+      run_started_at: new Date(started).toISOString(),
+      root_finished_at: new Date(started + 2000).toISOString(),
+      runtime_ms: 59_000,
+      queue_paused: paused,
+      queue: [
+        { id: "later", message: "later", from: "parent", delivery: "queue" },
+      ],
+    });
 
-  await c.recover();
-  assert.equal(store.get(task.id, "alice").runtime_ms, 61_000);
-  await until(() => store.get(task.id, "alice").status === "completed");
-  assert.equal(store.messages.delivered(task.id).at(-1)?.message, "later");
-});
+    await c.recover();
+    assert.equal(store.get(task.id, "alice").runtime_ms, 61_000);
+    await until(() => store.get(task.id, "alice").status === "completed");
+
+    const messages = paused
+      ? store.get(task.id, "alice").queue
+      : store.messages.delivered(task.id);
+
+    assert.deepEqual(
+      messages.map((m) => m.message),
+      ["later"],
+    );
+  },
+);
