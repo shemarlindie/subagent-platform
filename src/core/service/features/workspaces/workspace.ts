@@ -18,6 +18,7 @@ import {
   git,
   gitState,
   gitWorkTreeRoot,
+  resolveRevision,
   WORKTREE_NEEDS_GIT,
 } from "./git.ts";
 import { workspaceDeletion } from "./workspace-deletion.ts";
@@ -298,22 +299,20 @@ export class Workspaces {
 
     t.repository = await this.repository(t.repository);
 
-    const baseCommit =
-      (await gitState(t.repository)) === "ready"
-        ? (
-            await git(t.repository, [
-              "rev-parse",
-              "--verify",
-              "--end-of-options",
-              `${t.revision}^{commit}`,
-            ]).catch((cause: unknown) => {
-              throw new Error(
-                `Git can't find a commit for ${t.revision} in this project. Check the branch or commit name.`,
-                { cause },
-              );
-            })
-          ).trim()
-        : undefined;
+    let baseCommit: string | undefined;
+
+    if ((await gitState(t.repository)) === "ready") {
+      baseCommit = await resolveRevision(
+        t.repository,
+        `${t.revision}^{commit}`,
+      );
+
+      if (!baseCommit) {
+        throw new Error(
+          `Git can't find a commit for ${t.revision} in this project. Check the branch or commit name.`,
+        );
+      }
+    }
 
     if (t.workspace_strategy === "current_repo") {
       return { workspace: t.repository, commit: baseCommit };
