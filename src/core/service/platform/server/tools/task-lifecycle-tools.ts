@@ -42,8 +42,8 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
       }),
       run: (a) => c.archives.set(owner, a.task_ids, a.archived, a.stop),
     }),
-    // Not marked destructive, or Codex adds its own prompt before the confirmation.
     delete_tasks: tool({
+      destructive: true,
       description:
         "Permanently delete tasks, only when the user asks to delete them. To archive or clean up, use set_tasks_archived. Name the tasks in your reply, then call this. The host asks the user to confirm. If it can't, point them to Delete task in the panel. Set delete_agent_task only if the user also asks to delete the workers' own sessions.",
       schema: z.strictObject({
