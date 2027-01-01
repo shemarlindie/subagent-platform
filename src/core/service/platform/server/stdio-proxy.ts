@@ -49,25 +49,37 @@ import {
   withConversation,
 } from "./tools.ts";
 import type { AnyTool } from "./tools/definition.ts";
-import { confirmationRequired } from "./tools/response.ts";
 
 const confirmation = z.object({
   confirm: z.boolean().meta({ title: "Confirm this decision" }),
 });
 
-type Decision = Pick<z.infer<typeof confirmationRequired>, "next_step"> & {
+/** The service's reply when a decision is the user's. The user tool checks `answer`. */
+const confirmationRequired = z.object({
+  confirmation_required: z.object({
+    message: z.string(),
+    answer: z.record(z.string(), z.unknown()),
+  }),
+  next_step: z.string(),
+});
+
+type Decision = {
+  tool: string;
   answer: Record<string, unknown>;
+  next_step: string;
 };
 
 /** Seals the decision the user sees, so their answer can't approve another. */
 const decisions = createRequestStateCodec<Decision>({ key: randomBytes(32) });
 
 /**
- * Forwards an answer. When the decision is the user's, it asks them in the
- * host, which repeats the call with what they said.
+ * Forwards a call. When the decision is the user's, it asks them in the host,
+ * which repeats the call with what they said. The tool's `app_` version then
+ * takes the confirmed answer.
  */
-async function respond(
+async function forwardDecision(
   forwardTool: ForwardTool,
+  tool: string,
   args: Record<string, unknown>,
   mcpReq: ServerContext["mcpReq"],
 ): Promise<ToolReply | InputRequiredResult> {
@@ -78,11 +90,11 @@ async function respond(
 
     return acceptedContent(mcpReq.inputResponses, "decision", confirmation)
       ?.confirm
-      ? forwardTool("app_respond", asked.answer, mcpReq)
+      ? forwardTool(asked.tool, asked.answer, mcpReq)
       : { error: "No confirmation received. " + asked.next_step };
   }
 
-  const reply = await forwardTool("respond", args, mcpReq);
+  const reply = await forwardTool(tool, args, mcpReq);
 
   const pending =
     "result" in reply
@@ -100,7 +112,9 @@ async function respond(
       }),
     },
     requestState: await decisions.mint({
-      answer: "type" in answer ? answer : { type: "project_review", ...answer },
+      tool: "app_" + tool,
+      answer:
+        "action" in answer ? { type: "project_review", ...answer } : answer,
       next_step: pending.next_step,
     }),
   });
@@ -325,10 +339,7 @@ export function runStdioProxy({
             return task;
           }
 
-          const reply =
-            tool === "respond"
-              ? await respond(forwardTool, args, mcpReq)
-              : await forwardTool(tool, args, mcpReq);
+          const reply = await forwardDecision(forwardTool, tool, args, mcpReq);
 
           return "resultType" in reply ? reply : toolResult(d, reply);
         },
