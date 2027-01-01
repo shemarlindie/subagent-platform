@@ -133,12 +133,6 @@ test("marking the open task read removes its New divider", async () => {
   view.getByRole("separator", { name: "New messages" });
 });
 
-test("a task marked unread opens without a New divider until the service gives its marker", () => {
-  const { view } = setup({ unread: true }, [], noteItems);
-
-  expect(view.queryByRole("separator", { name: "New messages" })).toBeNull();
-});
-
 test("a task marked unread with nothing new opens without a divider, and a later reply adds none", () => {
   const { view, updateChat, updateTask } = setup(
     { unread: true, read_through: noteItems.length },

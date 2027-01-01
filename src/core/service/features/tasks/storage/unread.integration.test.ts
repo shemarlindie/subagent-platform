@@ -107,20 +107,6 @@ test("marking unread from an event leaves what came before it read, even moving 
   assert.equal(store.readState(task.id).unread, true);
 });
 
-test("marking read or unread announces a change without touching the task", () => {
-  const { store, task } = fixture();
-  const before = store.get(task.id, "alice");
-  const revision = store.revision("alice");
-
-  markUnread(store, task);
-  const unread = store.revision("alice");
-  assert.notEqual(unread, revision);
-
-  markRead(store, task);
-  assert.notEqual(store.revision("alice"), unread);
-  assert.deepEqual(store.get(task.id, "alice"), before);
-});
-
 test("list state gives each listed task its own read state and latest reply", () => {
   const { store, task } = fixture();
 

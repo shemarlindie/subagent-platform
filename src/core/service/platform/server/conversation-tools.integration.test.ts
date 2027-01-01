@@ -366,6 +366,7 @@ test("marking listed tasks read leaves later replies and other owners' tasks alo
   expect(await unread()).toEqual([[mine.id, first.id]]);
   const second = reply(mine);
   const change = { read: true, event_id: first.id };
+  const revision = store.revision("alice");
 
   expect(
     await mark(
@@ -379,6 +380,7 @@ test("marking listed tasks read leaves later replies and other owners' tasks alo
   });
 
   expect(store.readState(theirs.id).through).toBe(0);
+  expect(store.revision("alice")).not.toBe(revision);
 
   await mark({ task_id: mine.id, read: true, event_id: second.id });
   expect(await unread()).toEqual([]);

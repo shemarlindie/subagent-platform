@@ -59,18 +59,15 @@ function setup(
   };
 
   const getSnapshot = controller.getSnapshot.bind(controller);
-  let snapshotBusy = snapshot.busy;
-  let snapshotMark = snapshot.newMark;
   let visibleSnapshot = snapshot;
 
   vi.spyOn(controller, "getSnapshot").mockImplementation(() => {
     const { busy, newMark } = getSnapshot();
 
     // Actions that change these show here; the rest of the snapshot stays fixed.
-    if (busy !== snapshotBusy || newMark !== snapshotMark) {
-      snapshotBusy = busy;
-      snapshotMark = newMark;
-      visibleSnapshot = { ...snapshot, busy, newMark };
+    if (busy !== snapshot.busy || newMark !== snapshot.newMark) {
+      Object.assign(snapshot, { busy, newMark });
+      visibleSnapshot = { ...snapshot };
     }
 
     return visibleSnapshot;
