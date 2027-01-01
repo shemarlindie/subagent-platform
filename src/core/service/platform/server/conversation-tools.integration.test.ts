@@ -343,6 +343,7 @@ test("list_tasks counts the tasks in its scope by status and by archive state", 
 test("marking listed tasks read leaves later replies and other owners' tasks alone", async () => {
   const { store, parent, save } = await setup();
   const mine = save("mine", {});
+  const other = save("other", {});
   const theirs = save("private", { owner: "bob" });
 
   const reply = (task: Task) =>
@@ -385,7 +386,14 @@ test("marking listed tasks read leaves later replies and other owners' tasks alo
   await mark({ task_id: mine.id, read: true, event_id: second.id });
   expect(await unread()).toEqual([]);
   await expect(mark({ task_id: mine.id, read: true })).rejects.toThrow();
-  await mark({ task_id: mine.id, read: false });
+
+  expect(
+    await mark(
+      { task_id: other.id, read: true, event_id: 0 },
+      { task_id: mine.id, read: false },
+    ),
+  ).not.toHaveProperty("next_step");
+
   expect(await unread()).toEqual([[mine.id, second.id]]);
 });
 

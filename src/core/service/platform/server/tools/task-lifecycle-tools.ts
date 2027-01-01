@@ -89,9 +89,13 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
       run: (a) => {
         const result = setTasksRead(c.store, owner, a.changes);
 
-        const stillUnread =
-          a.changes.some(({ read }) => read) &&
-          result.tasks.some(({ unread }) => unread);
+        const stillUnread = a.changes.some(
+          ({ task_id, read }) =>
+            read &&
+            result.tasks.some(
+              (task) => task.task_id === task_id && task.unread,
+            ),
+        );
 
         return {
           ...result,
