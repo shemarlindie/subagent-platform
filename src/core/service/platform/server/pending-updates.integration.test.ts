@@ -10,6 +10,7 @@ import {
 import { testTask } from "../../../../../tests/support/task.ts";
 import type { PendingTaskUpdates } from "../../../shared/tasks/conversation/parent-updates.ts";
 import type { Task } from "../../../shared/tasks/model.ts";
+import type { WrapUp } from "../../../shared/tasks/wrap-up-contract.ts";
 import { Control } from "../../features/tasks/runtime/control.ts";
 import { Store } from "../../features/tasks/storage/store.ts";
 import { Workspaces } from "../../features/workspaces/workspace.ts";
@@ -203,4 +204,81 @@ test("the user clears only the chosen updates of the owner", async (context) => 
       .prepare("SELECT event_id FROM task_pending_updates ORDER BY event_id")
       .all(),
   ).toEqual([{ event_id: second.id }, { event_id: foreign.id }]);
+});
+
+test("the attention summary lists a chat's waits and unread news, and marks nothing read", async (context) => {
+  const { store, save, parent, ids } = await setup(context);
+
+  const reply = (task: Task, wrap_up?: WrapUp) =>
+    store.event(task, "agent.reply", { text: "Reply", turn: 1, wrap_up });
+
+  const blocked: WrapUp = {
+    recap: "Asked",
+    ask: "Which?",
+    actions: [{ label: "First" }],
+    blocked: true,
+  };
+
+  // The user has read this one, and only the agent hasn't.
+  const read = save("read-by-user");
+  reply(read);
+  store.markRead(read);
+
+  // A new turn moved past this ask.
+  reply(save("answered", { status: "running", turn: 2 }), blocked);
+
+  // A restored task can be done and read with its queue still paused.
+  save("restored", {
+    queue_paused: true,
+    queue: [{ id: "next", message: "Next", from: "user", delivery: "queue" }],
+  });
+
+  // Stopped before the worker got the message, which only a retry sends.
+  const unsent = save("unsent", { status: "interrupted", retry_pending: true });
+  store.markRead(unsent);
+
+  save("failed", { status: "failed", error: "Crashed" });
+
+  // Reading an ask doesn't answer it.
+  const asked = save("asked");
+  reply(asked, blocked);
+  store.markRead(asked);
+
+  save("permission", {
+    status: "waiting",
+    pending_input: { id: "ask", kind: "permission", tool: "Tool", input: {} },
+  });
+
+  save("elsewhere", { status: "failed", conversation_id: "other" });
+
+  const summary = (conversation_id?: string | null) =>
+    parent("list_tasks", { mode: "attention", conversation_id });
+
+  const updates = await ids();
+  const first = await summary("chat");
+
+  expect(first).toMatchObject({
+    covers: expect.stringContaining("Only this chat"),
+    total: 6,
+    nothing_new: [{ id: "read-by-user", status: "completed" }],
+    tasks: [
+      {
+        id: "permission",
+        attention: { next_step: "The user answers it in the panel." },
+      },
+      { id: "asked", attention: { kind: "blocked", reason: "Which?" } },
+      { id: "failed", attention: { kind: "failed", reason: "Crashed" } },
+      { id: "unsent", attention: { kind: "paused" } },
+      { id: "restored", attention: { reason: "Paused with 1 queued." } },
+      { id: "answered", attention: { kind: "update", reason: "Asked" } },
+    ],
+  });
+
+  expect(await summary("chat")).toEqual(first);
+  expect(await ids()).toEqual(updates);
+
+  expect(await summary(null)).toMatchObject({ total: 7 });
+
+  // Without the chat's ID, the summary would cover every chat.
+  await expect(summary()).rejects.toThrow("ID is unknown");
 });

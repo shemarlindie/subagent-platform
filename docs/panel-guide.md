@@ -139,6 +139,10 @@ agent hasn't read yet. Select the count to review them, then choose **Send to
 Codex**, or **Review message** and **Send** in Claude Code. **Mark seen** clears
 the count without sending anything.
 
+You can also ask in chat what needs you or what you missed. The answer covers
+work started in that chat, unless you ask about all your projects. It marks
+nothing as read.
+
 To bring one task into the chat, choose **Bring to Codex** or **Bring to Claude
 Code**. You can edit the message before it's sent.
 
