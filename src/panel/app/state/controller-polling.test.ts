@@ -699,7 +699,7 @@ test("a failed refresh reports the read error and leaves a saved rename reversib
       throw new Error("List unavailable");
     }
 
-    if (name !== "app_rename_task") return;
+    if (name !== "rename_task") return;
     titles.push(args.title);
 
     return { ...original, title: args.title, updated_at: "1" };
@@ -718,7 +718,7 @@ async function holdPinChange(target: Task, pin: boolean) {
   transport.tasks = [target];
   await controller.start();
 
-  const write = transport.holdNext<PinResult>("app_set_task_pins");
+  const write = transport.holdNext<PinResult>("set_task_pins");
   const change = controller.taskActions.pins.setPinned([target], pin);
   await write.started;
 

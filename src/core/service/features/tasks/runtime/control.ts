@@ -481,13 +481,7 @@ export class Control {
   /** Changes the display title, including the task held by an active turn. */
   rename(owner: string, id: string, title: string) {
     const task = this.currentTask(owner, id);
-    const normalized = title.trim();
-
-    if (!normalized || normalized.length > 200) {
-      throw new Error("Task title must contain 1 to 200 characters");
-    }
-
-    task.title = normalized;
+    task.title = title;
     this.store.save(task);
 
     return task;

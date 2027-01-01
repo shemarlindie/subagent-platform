@@ -1,6 +1,6 @@
 import { hash } from "node:crypto";
 
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { MISSING_CHECKOUTS } from "../../../../shared/projects/project-key.ts";
 import { bodyField, openRequest, taskInputRequests, tasks } from "./schema.ts";
@@ -105,7 +105,7 @@ export function compactTasks(store: Store, owner: string, ids: string[]) {
               Boolean,
             ),
           unread: readFields.unread,
-          pinned: isNotNull(tasks.pin_position).mapWith(Boolean),
+          pin_position: tasks.pin_position,
           archived_at: tasks.archived_at,
         })
         .from(tasks)

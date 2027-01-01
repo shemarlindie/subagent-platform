@@ -299,6 +299,7 @@ export function register(on: On) {
         subxTool("steer_queued_message"),
         subxTool("resume_queue"),
         subxTool("set_tasks_archived"),
+        subxTool("rename_task"),
       ],
     },
     async (_$, event, next) => {

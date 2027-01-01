@@ -299,10 +299,9 @@ export class TaskActions {
   /** Renames a task, throwing when the service refuses. */
   async rename(task: Task, title: string) {
     const rename = async (to: string) => {
-      const saved = await this.context.tool<TaskView>("app_rename_task", {
-        task_id: task.id,
-        title: to,
-      });
+      const saved = await this.context.tool<
+        Pick<TaskView, "id" | "title" | "updated_at">
+      >("rename_task", { task_id: task.id, title: to });
 
       this.confirm(saved, { title: saved.title });
       void refreshTasks(this.context);

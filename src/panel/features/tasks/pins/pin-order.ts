@@ -43,7 +43,7 @@ export function restorePins(order: string[], ids: string[]): TaskPin[] {
   return order
     .flatMap((task_id, index) =>
       ids.includes(task_id)
-        ? [{ task_id, pinned: true, before: order[index + 1] }]
+        ? [{ task_id, pinned: true, before: order[index + 1] ?? null }]
         : [],
     )
     .reverse();

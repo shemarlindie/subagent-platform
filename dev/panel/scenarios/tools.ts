@@ -190,7 +190,7 @@ function previewAction(
     return previewArchiveTool(previewTasks, args);
   }
 
-  if (name === "app_set_task_pins") return previewPinTool(previewTasks, args);
+  if (name === "set_task_pins") return previewPinTool(previewTasks, args);
 
   const task = previewTasks.find((task) => task.id === args.task_id);
 
@@ -198,7 +198,7 @@ function previewAction(
     return previewQueueTool(task, name, args);
   }
 
-  if (name !== "app_rename_task" && name !== "set_task_speed") {
+  if (name !== "rename_task" && name !== "set_task_speed") {
     throw new Error(
       "Design preview only. No worker or service action was executed.",
     );
@@ -206,7 +206,7 @@ function previewAction(
 
   if (!task) throw new Error("Task not found");
 
-  if (name === "app_rename_task") {
+  if (name === "rename_task") {
     const title = typeof args.title === "string" ? args.title.trim() : "";
 
     if (!title || title.length > 200) {

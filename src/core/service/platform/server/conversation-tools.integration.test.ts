@@ -848,7 +848,7 @@ test("an update wait returns once the owner's revision changes, and a change end
       wait_ms: 5000,
     });
 
-    await user("app_rename_task", { task_id: t.id, title: "Renamed" });
+    await user("rename_task", { task_id: t.id, title: "Renamed" });
     const changed = await waiting;
     assert.notEqual(changed.revision, revision);
 
@@ -1013,7 +1013,7 @@ test("an update wait returns the panel view as of its revision, except for draft
       wait_ms: 5000,
     });
 
-    await user("app_rename_task", { task_id: t.id, title: "Renamed" });
+    await user("rename_task", { task_id: t.id, title: "Renamed" });
     const changed = await changing;
     assert.equal(changed.revision, store.revision("alice"));
     assert.equal(changed.view?.list.tasks[0]?.title, "Renamed");

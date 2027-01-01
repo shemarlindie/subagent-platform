@@ -58,7 +58,7 @@ export class PinActions {
       const top = ids.map((task_id) => ({
         task_id,
         pinned: true,
-        before: order[0],
+        before: order[0] ?? null,
       }));
 
       return { tasks: changing, redo: top, undo: unpin };
@@ -66,7 +66,7 @@ export class PinActions {
   }
 
   /** Moves a pinned task just before the pinned task `before`, or last. */
-  move(id: string, before?: string) {
+  move(id: string, before: string | null = null) {
     return this.change("Moved", false, (listed) => {
       // An earlier pin may have rolled back while the move was queued.
       const tasks = listed.filter((task) => task.id === id && isPinned(task));
@@ -138,7 +138,7 @@ export class PinActions {
     this.context.patch({ tasks: this.settle(this.context.snapshot().tasks) });
 
     const { changed, failure } = await settleTaskBatches(pins, (batch) =>
-      this.context.tool<PinResult>("app_set_task_pins", { pins: batch }),
+      this.context.tool<PinResult>("set_task_pins", { pins: batch }),
     );
 
     const { order } = this.pending;

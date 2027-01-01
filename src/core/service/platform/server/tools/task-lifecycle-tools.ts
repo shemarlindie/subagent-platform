@@ -18,9 +18,42 @@ const archivedOnly = z
   .optional()
   .describe("Refuse if any of task_ids is no longer archived.");
 
-/** The tools the agent and the panel share for a task's speed and archive state. */
+/** The tools the agent and the panel share for how the user keeps tasks. */
 export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
   return {
+    rename_task: tool({
+      description:
+        "Change a task's display title when the user asks. Its branch and folder keep their names.",
+      schema: taskId.extend({ title: z.string().trim().min(1).max(200) }),
+      run: (a) => {
+        const { id, title, updated_at } = c.rename(owner, a.task_id, a.title);
+
+        return { id, title, updated_at };
+      },
+    }),
+    set_task_pins: tool({
+      description:
+        "Pin, move or unpin tasks in the user's task list, applying each change in turn. Archived tasks can't be pinned and come back in skipped.",
+      schema: z.strictObject({
+        pins: z
+          .array(
+            z.strictObject({
+              task_id: z.string(),
+              pinned: z.boolean(),
+              before: z
+                .string()
+                .nullable()
+                .optional()
+                .describe(
+                  "Omit it to put the listed tasks at the top in the order given. Otherwise, the pinned task to go just above, or null to go last.",
+                ),
+            }),
+          )
+          .min(1)
+          .max(1000),
+      }),
+      run: (a) => c.pins.setPins(owner, a.pins),
+    }),
     set_task_speed: tool({
       description:
         "Set the speed a task uses from its next turn, only when the user asks. Use standard or the ID of one of the model's speeds from list_workers. Faster speeds cost more.",
@@ -44,17 +77,9 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
   };
 }
 
-/**
- * App-only tools for how the user keeps tasks: titles, read state, pins and
- * deletion.
- */
+/** App-only tools for read state and deletion. */
 export function taskLifecycleTools(c: Control, owner: string) {
   return {
-    app_rename_task: tool({
-      description: "User interface only: change a task's display title.",
-      schema: taskId.extend({ title: z.string().trim().min(1).max(200) }),
-      run: (a) => c.rename(owner, a.task_id, a.title),
-    }),
     app_set_task_read: tool({
       description:
         "User interface only: record whether the user has read a task's replies, outcomes and requests. read true records them read through event through, the newest event the panel has shown, or through the task's newest event without it. read false marks the task unread until the user next sees it. Returns whether the task is still unread, and through, the newest event the user has read.",
@@ -98,23 +123,6 @@ export function taskLifecycleTools(c: Control, owner: string) {
 
         return { task_ids: marked.map((t) => t.id) };
       },
-    }),
-    app_set_task_pins: tool({
-      description:
-        "User interface only: pin, move or unpin tasks in the panel's Pinned group, applying each change in turn. pinned: true pins the task or moves it just before the pinned task named by before, or last without one. pinned: false unpins it. Pinning skips archived tasks. Returns task_ids, the tasks changed, and skipped.",
-      schema: z.strictObject({
-        pins: z
-          .array(
-            z.strictObject({
-              task_id: z.string(),
-              pinned: z.boolean(),
-              before: z.string().optional(),
-            }),
-          )
-          .min(1)
-          .max(1000),
-      }),
-      run: (a) => c.pins.setPins(owner, a.pins),
     }),
     app_preview_task_deletion: tool({
       readOnly: true,
