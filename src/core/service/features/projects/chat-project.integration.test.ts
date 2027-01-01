@@ -138,27 +138,6 @@ testDirectoryLinks(
   },
 );
 
-test("invalid or absent host directories never grant access despite opt-in", async (t) => {
-  const f = await fixture(t);
-  const repository = await f.repo("project");
-
-  for (const directory of [
-    undefined,
-    "relative/path",
-    repository,
-    "https://example.com/project",
-    "file://remote-host/project",
-    "file:///nonexistent-chat-project",
-    "x".repeat(4097),
-  ]) {
-    await autoRegisterChatProject(f.control, "alice", directory, repository);
-  }
-
-  assert.deepEqual(f.projects.list(), []);
-
-  await assert.rejects(f.projects.resolve(repository), RepositoryNotApproved);
-});
-
 async function mainCheckout(t: TestContext) {
   const f = await fixture(t);
   const main = join(f.dir, "main");

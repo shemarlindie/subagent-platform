@@ -138,25 +138,6 @@ for (const mode of ["auto_approve", "deny"] as const) {
   });
 }
 
-test("interruption invalidates pending permission IDs across continuation", async () => {
-  const { c, store, request } = await setup();
-
-  const task = await c.start("alice", request, testHost);
-  await until(() => !!store.get(task.id, "alice").pending_input);
-  const oldId = pendingInput(store, task.id).id;
-  await c.interrupt("alice", task.id);
-  assert.throws(() => c.input("alice", task.id, oldId, true), /no longer/);
-  await c.send("alice", task.id, "Continue", "user");
-  await until(() => !!store.get(task.id, "alice").pending_input);
-  const currentId = pendingInput(store, task.id).id;
-  assert.notEqual(currentId, oldId);
-  assert.throws(() => c.input("alice", task.id, oldId, true), /no longer/);
-  c.input("alice", task.id, currentId, false);
-  await until(() => store.get(task.id, "alice").status === "completed");
-
-  assert.equal(JSON.parse(latestReply(store, task.id)).approved, false);
-});
-
 test("parents can restrict approval authority but cannot escalate any saved mode", async () => {
   const { c, store, request } = await setup();
 

@@ -9,6 +9,7 @@ import { test, vi } from "vitest";
 import { testHost } from "../../../../../../tests/support/helpers.ts";
 import type { RunContext } from "../../providers/types.ts";
 import { readMessages } from "../conversation/message-poll.ts";
+import { UNEXPECTED_ANSWER } from "../input/pending-input.ts";
 import { Store } from "../storage/store.ts";
 import {
   eventData,
@@ -521,7 +522,7 @@ test("cancelled queued input rejects promptly without bypassing the active permi
 
   assert.throws(
     () => c.input("alice", task.id, first.id, true),
-    /no longer waiting/,
+    new Error(UNEXPECTED_ANSWER),
   );
 
   c.input("alice", task.id, pendingInput(store, task.id).id, false);

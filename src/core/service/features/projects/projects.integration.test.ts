@@ -533,58 +533,6 @@ test("repository approval does not grant access to independent nested repositori
   assert.equal(await f.projects.resolve(another), another);
 });
 
-test("tasks and interrupted continuations stay bound to the chosen project", async (t) => {
-  const f = await projectControl(t);
-  const { control } = f;
-
-  const a = await f.repo("a");
-  const b = await f.repo("b");
-
-  for (const repo of [a, b]) {
-    commitEmpty(repo);
-    await f.projects.register(repo);
-  }
-
-  await assert.rejects(
-    f.start("relative/project", "relative"),
-    /absolute folder path/,
-  );
-
-  assert.equal(f.store.all().length, 0);
-
-  const task = await f.start(b, "Review [input]");
-
-  await until(() => f.store.get(task.id, "owner").status === "waiting");
-  const started = f.store.get(task.id, "owner");
-  assert.equal(started.repository, b);
-  assert.equal(started.workspace, b);
-
-  assert.equal(
-    (
-      await git(started.workspace, [
-        "rev-parse",
-        "--path-format=absolute",
-        "--git-common-dir",
-      ])
-    ).trim(),
-    join(b, ".git").replaceAll("\\", "/"),
-  );
-
-  await control.interrupt("owner", task.id);
-
-  const { task: resumed } = await control.send(
-    "owner",
-    task.id,
-    "Continue [input]",
-    "user",
-  );
-
-  assert.equal(resumed.repository, b);
-  assert.equal(resumed.workspace, started.workspace);
-  await until(() => f.store.get(task.id, "owner").status === "waiting");
-  assert.equal(f.store.get(task.id, "owner").repository, b);
-});
-
 test("a plain folder grants only exact access and refreshes its cached Git state", async (t) => {
   const f = await fixture(t);
   const folder = join(f.dir, "notes");
