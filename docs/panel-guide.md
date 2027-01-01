@@ -36,8 +36,6 @@ in a Claude Code or Codex chat:
 Checking on tasks, finding them, and asking about past usage cover work started
 in that chat. To include everything, ask about all your projects.
 
-To rename, pin, delete, or mark tasks as read, use the panel.
-
 ## Start a task
 
 Say what you want done and which worker should do it. Claude Code uses Codex by
