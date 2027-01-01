@@ -541,69 +541,24 @@ test("cancelled queued input rejects promptly without bypassing the active permi
   );
 });
 
-test("user task renaming checks ownership and persists across active turn updates", async () => {
+test("renaming a task checks ownership and persists across active turn updates", async () => {
   const { c, store, repo } = await setup();
   const { callTool } = await import("../../../platform/server/tools.ts");
   const task = await c.start("alice", input(repo, "[input]"), testHost);
 
   await until(() => store.get(task.id, "alice").status === "waiting");
 
-  await assert.rejects(
+  const rename = (owner: string) =>
     callTool(
       c,
-      "alice",
-      "app_rename_task",
-      {
-        task_id: task.id,
-        title: "New title",
-      },
+      owner,
+      "rename_task",
+      { task_id: task.id, title: "  New title  " },
       testHost,
-    ),
-    /User tools require a user interface/,
-  );
-
-  await assert.rejects(
-    callTool(
-      c,
-      "bob",
-      "app_rename_task",
-      {
-        task_id: task.id,
-        title: "New title",
-      },
-      testHost,
-      "user",
-    ),
-    /Task not found/,
-  );
-
-  for (const title of ["   ", "x".repeat(201)]) {
-    await assert.rejects(
-      callTool(
-        c,
-        "alice",
-        "app_rename_task",
-        {
-          task_id: task.id,
-          title,
-        },
-        testHost,
-        "user",
-      ),
     );
-  }
 
-  await callTool(
-    c,
-    "alice",
-    "app_rename_task",
-    {
-      task_id: task.id,
-      title: "  New title  ",
-    },
-    testHost,
-    "user",
-  );
+  await assert.rejects(rename("bob"), /Task not found/);
+  await rename("alice");
 
   assert.equal(store.get(task.id, "alice").title, "New title");
   assert.equal(c.active.get(task.id)?.task.title, "New title");

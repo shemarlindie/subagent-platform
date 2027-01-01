@@ -59,10 +59,7 @@ test("inline title trims submissions, keeps a failed edit for retry and refreshe
 
   expect(input.getAttribute("aria-invalid")).toBe("true");
 
-  const rename = [
-    "app_rename_task",
-    { task_id: task.id, title: "Retry title" },
-  ];
+  const rename = ["rename_task", { task_id: task.id, title: "Retry title" }];
 
   assert.deepEqual(tool.mock.calls, [rename]);
 

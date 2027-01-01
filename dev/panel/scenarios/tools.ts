@@ -48,7 +48,7 @@ import {
 } from "./sandbox-setup.ts";
 import { previewTaskDeletion } from "./task-deletion-tools.ts";
 import { previewList } from "./task-list-tools.ts";
-import { PREVIEW_UNREAD_TOOLS, previewUnreadTool } from "./unread-tools.ts";
+import { previewUnreadTool } from "./unread-tools.ts";
 import {
   withPreviewView,
   type ViewPart,
@@ -182,7 +182,7 @@ function previewAction(
     return updatePreviewBudget(args.task_id, args.budget);
   }
 
-  if (PREVIEW_UNREAD_TOOLS.includes(name)) return previewUnreadTool(name, args);
+  if (name === "set_tasks_read") return previewUnreadTool(args);
   if (name === "app_mark_updates_seen") return previewMarkSeen(args);
   if (name === "app_set_up_sandbox") return previewSandboxSetup(args.option);
 
@@ -190,7 +190,7 @@ function previewAction(
     return previewArchiveTool(previewTasks, args);
   }
 
-  if (name === "app_set_task_pins") return previewPinTool(previewTasks, args);
+  if (name === "set_task_pins") return previewPinTool(previewTasks, args);
 
   const task = previewTasks.find((task) => task.id === args.task_id);
 
@@ -198,7 +198,7 @@ function previewAction(
     return previewQueueTool(task, name, args);
   }
 
-  if (name !== "app_rename_task" && name !== "set_task_speed") {
+  if (name !== "rename_task" && name !== "set_task_speed") {
     throw new Error(
       "Design preview only. No worker or service action was executed.",
     );
@@ -206,14 +206,8 @@ function previewAction(
 
   if (!task) throw new Error("Task not found");
 
-  if (name === "app_rename_task") {
-    const title = typeof args.title === "string" ? args.title.trim() : "";
-
-    if (!title || title.length > 200) {
-      throw new Error("Task title must contain 1 to 200 characters");
-    }
-
-    task.title = title;
+  if (name === "rename_task") {
+    task.title = String(args.title);
   } else {
     task.next_speed = String(args.speed);
   }

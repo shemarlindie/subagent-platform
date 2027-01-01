@@ -280,7 +280,7 @@ test("redo only unpins tasks that undo could pin again", async () => {
   expect(entry.label).toBe("Unpinned “First”");
   await entry.redo();
 
-  expect(context.tool).toHaveBeenLastCalledWith("app_set_task_pins", {
+  expect(context.tool).toHaveBeenLastCalledWith("set_task_pins", {
     pins: [{ task_id: "a", pinned: false }],
   });
 });

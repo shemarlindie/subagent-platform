@@ -79,6 +79,8 @@ export type PanelTask = TaskView & {
   unread?: true;
   /** With `unread`, the newest event the user had read; Chat marks what follows as new. */
   read_through?: number;
+  /** The newest event that gave the user something to read. */
+  last_activity?: number;
   /** When the user archived the task; the panel lists it only under Archived. */
   archived_at?: string;
   /** The pinned task's place among the owner's pins, from 0 at the top. */
@@ -87,7 +89,7 @@ export type PanelTask = TaskView & {
 
 /** What the user has done with a listed task: read it, archived it or pinned it. */
 export type PanelTaskMarks = {
-  read?: ReadState;
+  read?: ReadState & { last_activity: number };
   archivedAt?: string;
   pinPosition?: number;
 };
@@ -185,6 +187,7 @@ export function panelTask(
     ...(excerpt ? { reply: excerpt } : {}),
     ...(draft ? { draft } : {}),
     ...readFields(read),
+    ...(read && { last_activity: read.last_activity }),
     ...(archivedAt ? { archived_at: archivedAt } : {}),
     ...(pinPosition === undefined ? {} : { pin_position: pinPosition }),
     queued_messages: task.queue.length,

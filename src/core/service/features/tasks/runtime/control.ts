@@ -495,14 +495,11 @@ export class Control {
   /** Changes the display title, including the task held by an active turn. */
   rename(owner: string, id: string, title: string) {
     const task = this.currentTask(owner, id);
-    const normalized = title.trim();
 
-    if (!normalized || normalized.length > 200) {
-      throw new Error("Task title must contain 1 to 200 characters");
-    }
-
-    task.title = normalized;
-    this.store.save(task);
+    this.store.taskTransaction(task, () => {
+      task.title = title;
+      this.store.save(task);
+    });
 
     return task;
   }
@@ -522,8 +519,10 @@ export class Control {
     // The task can start a turn or be deleted during the read.
     const task = this.executionTask(owner, id);
 
-    task.next_speed = speed;
-    this.store.save(task);
+    this.store.taskTransaction(task, () => {
+      task.next_speed = speed;
+      this.store.save(task);
+    });
 
     logEvent("info", "task.speed_changed", {
       task_id: id,

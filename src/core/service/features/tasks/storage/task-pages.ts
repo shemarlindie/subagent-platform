@@ -1,6 +1,6 @@
 import { hash } from "node:crypto";
 
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { MISSING_CHECKOUTS } from "../../../../shared/projects/project-key.ts";
 import { bodyField, openRequest, taskInputRequests, tasks } from "./schema.ts";
@@ -105,7 +105,8 @@ export function compactTasks(store: Store, owner: string, ids: string[]) {
               Boolean,
             ),
           unread: readFields.unread,
-          pinned: isNotNull(tasks.pin_position).mapWith(Boolean),
+          last_activity: tasks.last_activity_event_id,
+          pin_position: tasks.pin_position,
           archived_at: tasks.archived_at,
         })
         .from(tasks)
@@ -117,10 +118,11 @@ export function compactTasks(store: Store, owner: string, ids: string[]) {
         .orderBy(newestFirst)
         .all(),
     )
-    .map(({ project, ...task }) =>
+    .map(({ project, last_activity, ...task }) =>
       Object.fromEntries(
         Object.entries({
           ...task,
+          last_activity: task.unread ? last_activity : null,
           // Left out when the task's checkout is the main one.
           project:
             project === task.repository ? null : (project ?? MISSING_CHECKOUTS),

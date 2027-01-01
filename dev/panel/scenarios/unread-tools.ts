@@ -1,15 +1,10 @@
 import {
   READ_EVENTS,
+  type ReadChange,
+  type ReadResult,
   type ReadState,
 } from "../../../src/core/shared/tasks/conversation/unread.ts";
 import { previewTaskEvents, previewTasks } from "./fixtures.ts";
-
-/** Read tools the browser fixtures answer by changing what the user has read in memory. */
-export const PREVIEW_UNREAD_TOOLS = [
-  "app_set_task_read",
-  "app_mark_task_unread_from",
-  "app_mark_tasks_read",
-];
 
 // These start unread, so the list shows the dot and the Unread filter; the
 // long conversation starts read through its middle, so Chat opens at a "New"
@@ -59,44 +54,29 @@ export function previewReadState(taskId: string) {
   return {
     unread: mark.unread || latest > mark.through,
     through: mark.through,
+    last_activity: latest,
   };
 }
 
-function markRead(taskId: string, through = newest(taskId)) {
-  const mark = markFor(taskId);
-  mark.through = Math.max(mark.through, Math.min(through, newest(taskId)));
-  mark.unread = false;
-}
+export function previewUnreadTool(args: Record<string, unknown>): ReadResult {
+  const tasks = (args.changes as ReadChange[]).map((change) => {
+    const { task_id, read, event_id } = change;
 
-function known(taskId: unknown) {
-  const task = previewTasks.find((task) => task.id === taskId);
-  if (!task) throw new Error("Task not found");
+    if (!previewTasks.some((task) => task.id === task_id)) {
+      throw new Error("Task not found");
+    }
 
-  return task.id;
-}
+    const mark = markFor(task_id);
+    const last = newest(task_id);
 
-export function previewUnreadTool(name: string, args: Record<string, unknown>) {
-  if (name === "app_mark_tasks_read") {
-    const ids = (args.task_ids as unknown[]).map(known);
-    for (const id of ids) markRead(id);
+    if (read) mark.through = Math.max(mark.through, Math.min(event_id, last));
+    else if (event_id) mark.through = Math.min(event_id - 1, last);
 
-    return { task_ids: ids };
-  }
+    mark.unread = !read;
+    const { unread, through } = previewReadState(task_id);
 
-  const id = known(args.task_id);
+    return { task_id, unread, through };
+  });
 
-  if (name === "app_mark_task_unread_from") {
-    const mark = markFor(id);
-    mark.through = Math.min(Number(args.event_id) - 1, newest(id));
-    mark.unread = false;
-
-    return previewReadState(id);
-  }
-
-  const through = typeof args.through === "number" ? args.through : undefined;
-
-  if (args.read) markRead(id, through);
-  else markFor(id).unread = true;
-
-  return previewReadState(id);
+  return { tasks, skipped: [] };
 }

@@ -297,7 +297,7 @@ test("only the user's exact group can start, even with two clients and a later r
   expect(readiness).not.toHaveBeenCalled();
 
   readiness.mockImplementationOnce(async () => {
-    await ui("app_rename_task", {
+    await ui("rename_task", {
       task_id: a.id,
       title: "Renamed during sign-in",
     });

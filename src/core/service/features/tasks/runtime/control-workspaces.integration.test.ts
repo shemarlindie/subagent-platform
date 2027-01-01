@@ -186,7 +186,7 @@ test("archive cleanup releases pins and clean worktrees but keeps branches and u
     store.list("alice", {}).find((row) => row.task.id === clean.id)
       ?.pinPosition;
 
-  c.pins.setPins("alice", [{ task_id: clean.id, pinned: true }]);
+  c.pins.setPins("alice", [{ task_id: clean.id, pinned: true, index: 0 }]);
   await archiveTasks(c, [clean.id]);
   await archiveTasks(c, [clean.id], false);
   assert.equal(pin(), 0);
@@ -504,6 +504,20 @@ test("a follow-up already awaiting project validation cannot resurrect a deleted
   pending.resolve(repo);
   await rejected;
   assert.throws(() => store.get(id, "alice"), /not found/);
+});
+
+test("deleting a pinned task moves the pins below it up", async () => {
+  const { c, store, repo } = await setup();
+  const first = await completedTask(c, repo);
+  const second = await completedTask(c, repo);
+
+  c.pins.setPins("alice", [
+    { task_id: first.id, pinned: true, index: 0 },
+    { task_id: second.id, pinned: true, index: 1 },
+  ]);
+
+  await c.delete("alice", first.id);
+  assert.equal(store.list("alice", {})[0]?.pinPosition, 0);
 });
 
 test("deleting a task keeps a worktree outside the managed folder and its branch", async () => {

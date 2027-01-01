@@ -4,6 +4,7 @@ import { mock, type Engine } from "claude-code/testing";
 import type { TurnChanges } from "../../src/core/shared/changes/turn-changes.ts";
 import type { ReviewGroup } from "../../src/core/shared/projects/project-review.ts";
 import type { ChatMessage } from "../../src/core/shared/tasks/conversation/chat.ts";
+import type { ReadChange } from "../../src/core/shared/tasks/conversation/unread.ts";
 import type { TaskDeletionPreview } from "../../src/core/shared/tasks/deletion-contract.ts";
 import type { PanelTask } from "../../src/core/shared/tasks/task-list.ts";
 import type { ViewRequest } from "../../src/panel/app/state/panel-view.ts";
@@ -96,7 +97,11 @@ export async function openPane($: Engine, on: On) {
     const audit = {
       ...task,
       turn: messages.length,
-      ...(through < messages.length && { unread: true, read_through: through }),
+      ...(through < messages.length && {
+        unread: true,
+        read_through: through,
+        last_activity: messages.length,
+      }),
     };
 
     return {
@@ -166,14 +171,23 @@ export async function openPane($: Engine, on: On) {
         approvals.push(args);
 
         return { repository: args.repository, kind: "repository" };
-      case "app_set_task_read":
-        if (args.task_id !== task.id || args.read !== true) {
+
+      case "set_tasks_read": {
+        const [change] = args.changes as ReadChange[];
+
+        if (change?.task_id !== task.id || !change.read) {
           throw Error("Expected to mark the open task read");
         }
 
-        reads.push(Number(args.through));
+        const through = change.event_id;
+        reads.push(through);
 
-        return { unread: false, through: args.through };
+        return {
+          tasks: [{ task_id: task.id, unread: false, through }],
+          skipped: [],
+        };
+      }
+
       case "app_get_task_file_path":
         return { path: `${repository}/${String(args.path)}` };
       case "app_preview_task_deletion":

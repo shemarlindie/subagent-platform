@@ -340,6 +340,63 @@ test("list_tasks counts the tasks in its scope by status and by archive state", 
   });
 });
 
+test("marking listed tasks read leaves later replies and other owners' tasks alone", async () => {
+  const { store, parent, save } = await setup();
+  const mine = save("mine", {});
+  const other = save("other", {});
+  const theirs = save("private", { owner: "bob" });
+
+  const reply = (task: Task) =>
+    store.event(task, "agent.reply", { text: "Reply", turn: 1 });
+
+  const first = reply(mine);
+  reply(theirs);
+
+  const unread = async () => {
+    const { tasks } = await parent<{ tasks: Record<string, unknown>[] }>(
+      "list_tasks",
+      { conversation_id: null, mode: "compact", unread: true },
+    );
+
+    return tasks.map(({ id, last_activity }) => [id, last_activity]);
+  };
+
+  const mark = (...changes: Record<string, unknown>[]) =>
+    parent("set_tasks_read", { changes });
+
+  expect(await unread()).toEqual([[mine.id, first.id]]);
+  const second = reply(mine);
+  const change = { read: true, event_id: first.id };
+  const revision = store.revision("alice");
+
+  expect(
+    await mark(
+      { task_id: mine.id, ...change },
+      { task_id: theirs.id, ...change },
+    ),
+  ).toEqual({
+    tasks: [{ task_id: mine.id, unread: true, through: first.id }],
+    skipped: [theirs.id],
+    next_step: expect.any(String),
+  });
+
+  expect(store.readState(theirs.id).through).toBe(0);
+  expect(store.revision("alice")).not.toBe(revision);
+
+  await mark({ task_id: mine.id, read: true, event_id: second.id });
+  expect(await unread()).toEqual([]);
+  await expect(mark({ task_id: mine.id, read: true })).rejects.toThrow();
+
+  expect(
+    await mark(
+      { task_id: other.id, read: true, event_id: 0 },
+      { task_id: mine.id, read: false },
+    ),
+  ).not.toHaveProperty("next_step");
+
+  expect(await unread()).toEqual([[mine.id, second.id]]);
+});
+
 test("list_tasks pages through the tasks its filters match and refuses a cursor that doesn't fit", async () => {
   const { store, parent, save } = await setup();
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-01T23:00Z") });
@@ -848,7 +905,7 @@ test("an update wait returns once the owner's revision changes, and a change end
       wait_ms: 5000,
     });
 
-    await user("app_rename_task", { task_id: t.id, title: "Renamed" });
+    await user("rename_task", { task_id: t.id, title: "Renamed" });
     const changed = await waiting;
     assert.notEqual(changed.revision, revision);
 
@@ -1013,7 +1070,7 @@ test("an update wait returns the panel view as of its revision, except for draft
       wait_ms: 5000,
     });
 
-    await user("app_rename_task", { task_id: t.id, title: "Renamed" });
+    await user("rename_task", { task_id: t.id, title: "Renamed" });
     const changed = await changing;
     assert.equal(changed.revision, store.revision("alice"));
     assert.equal(changed.view?.list.tasks[0]?.title, "Renamed");

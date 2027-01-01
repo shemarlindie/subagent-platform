@@ -12,6 +12,10 @@ import type { Task } from "../../../shared/tasks/model.ts";
 import type { ReadCompletedPaging } from "../../../shared/tasks/read-completed-pages.ts";
 import { projectFixture } from "../../features/projects/projects-test-harness.ts";
 import { Control } from "../../features/tasks/runtime/control.ts";
+import {
+  markRead,
+  markUnread,
+} from "../../features/tasks/storage/store-test-harness.ts";
 import { RepositoryNotApproved } from "../../features/workspaces/workspace.ts";
 import { definitions, withConversation } from "../server/tools.ts";
 import { panelTaskList, resolvePanelContext } from "./panel-context.ts";
@@ -493,15 +497,15 @@ test("the task list leaves out read completed tasks unless asked, keeping includ
     return task;
   };
 
-  f.c.store.markRead(completed("read_a", a, 1));
-  f.c.store.markRead(completed("read_b", b, 2));
-  f.c.store.markRead(completed("pinned", b, 2));
-  f.c.pins.setPins("alice", [{ task_id: "pinned", pinned: true }]);
-  f.c.store.markRead(completed("included", a, 3));
+  markRead(f.c.store, completed("read_a", a, 1));
+  markRead(f.c.store, completed("read_b", b, 2));
+  markRead(f.c.store, completed("pinned", b, 2));
+  f.c.pins.setPins("alice", [{ task_id: "pinned", pinned: true, index: 0 }]);
+  markRead(f.c.store, completed("included", a, 3));
   completed("unread", a, 4);
   const marked = completed("marked", b, 5);
-  f.c.store.markRead(marked);
-  f.c.store.markUnread(marked);
+  markRead(f.c.store, marked);
+  markUnread(f.c.store, marked);
   f.seed("running", b, { created_at: "2026-01-06T00:00:00.000Z" });
 
   // A worker blocked on the user's answer still needs attention.
@@ -522,8 +526,8 @@ test("the task list leaves out read completed tasks unless asked, keeping includ
     },
   });
 
-  f.c.store.markRead(blocked);
-  f.c.store.markRead(completed("newest", a, 8));
+  markRead(f.c.store, blocked);
+  markRead(f.c.store, completed("newest", a, 8));
 
   const ids = (mode: "none" | "all") => {
     const list = panelTaskList(f.c, "alice", { include: ["included"] }, mode);

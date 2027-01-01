@@ -267,7 +267,7 @@ test.describe("when the session location cannot be verified", () => {
     const title = "Renamed after removal review";
 
     const call = consoleTools(page, consoleService.origin);
-    await call("app_rename_task", { task_id: taskId, title });
+    await call("rename_task", { task_id: taskId, title });
     await remove.click();
 
     await expect(confirmation.getByRole("alert")).toContainText(

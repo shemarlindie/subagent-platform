@@ -357,7 +357,9 @@ export function listEntries(
       reply: eventColumns,
       archivedAt: tasks.archived_at,
       pinPosition: tasks.pin_position,
-      ...(withRead && { read: readFields }),
+      ...(withRead && {
+        read: { ...readFields, last_activity: tasks.last_activity_event_id },
+      }),
     })
     .from(tasks)
     .leftJoin(taskTurns, currentTurn)

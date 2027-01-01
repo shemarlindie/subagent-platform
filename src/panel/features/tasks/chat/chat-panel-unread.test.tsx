@@ -76,7 +76,7 @@ test("marking unread from a reply scrolls its New divider into view only when it
 });
 
 const markReadCalls = (tool: ReturnType<typeof setup>["tool"]) =>
-  tool.mock.calls.filter(([name]) => name === "app_set_task_read");
+  tool.mock.calls.filter(([name]) => name === "set_tasks_read");
 
 test("list fetches keep the task read only while Chat is at its latest message", async () => {
   const { controller, task, view } = setup({}, [], noteItems);
@@ -118,7 +118,7 @@ const failureNotes = noteItems.map((_, index): ChatItem => ({
 
 test("marking the open task read removes its New divider", async () => {
   const { controller, task, view, reopen } = setup(
-    { unread: true, read_through: 3 },
+    { unread: true, read_through: 3, last_activity: 5 },
     [],
     failureNotes,
   );
@@ -131,12 +131,6 @@ test("marking the open task read removes its New divider", async () => {
   // The mark belongs to that opening; unread again later, the task divides anew.
   reopen({ unread: true, read_through: 3 });
   view.getByRole("separator", { name: "New messages" });
-});
-
-test("a task marked unread opens without a New divider until the service gives its marker", () => {
-  const { view } = setup({ unread: true }, [], noteItems);
-
-  expect(view.queryByRole("separator", { name: "New messages" })).toBeNull();
 });
 
 test("a task marked unread with nothing new opens without a divider, and a later reply adds none", () => {
