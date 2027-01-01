@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo } from "react";
 
 import {
   useController,
@@ -48,7 +48,6 @@ export const MessageQueue = memo(function MessageQueue({
     projectRemoved(state, findTask(state, taskId)),
   );
 
-  const [error, setError] = useState<string>();
   // Steers the worker already has lead the queue and stay there.
   const first = queue.filter((message) => message.recorded).length;
   const uncertain = queue.find((message) => message.submission === "uncertain");
@@ -62,11 +61,12 @@ export const MessageQueue = memo(function MessageQueue({
     const state = controller.getSnapshot();
     const task = findTask(state, taskId);
     if (state.busy || !task) return false;
-    const error = await action(task);
+    const failure = await action(task);
 
-    setError(error);
+    // The queue can empty and close before the failure is read.
+    if (failure) controller.reportActionFailure(failure);
 
-    return !error;
+    return !failure;
   };
 
   const reorder = useRowReorder(
@@ -208,11 +208,6 @@ export const MessageQueue = memo(function MessageQueue({
             </div>
           </div>
         </Presence>
-        {error && (
-          <p className="chat-error error" role="alert">
-            {error}
-          </p>
-        )}
       </section>
     </Presence>
   );

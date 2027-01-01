@@ -915,20 +915,9 @@ export class Control {
     return { task: t, restored };
   }
 
-  resolveSteer(
-    owner: string,
-    id: string,
-    messageId: string,
-    resend: boolean,
-    authority: InputAuthority,
-  ) {
-    if (authority !== "user") {
-      throw new Error("Only the user can resolve uncertain delivery.");
-    }
-
+  /** Sends an uncertain steer again or drops it. */
+  resolveSteer(owner: string, id: string, messageId: string, resend: boolean) {
     const t = this.executionTask(owner, id);
-
-    if (this.store.messages.decided(t.id, messageId)) return t;
 
     commitQueue(this.store, t, () => {
       decideDelivery(this.store, t, messageId, resend);

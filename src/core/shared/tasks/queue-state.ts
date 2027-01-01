@@ -37,12 +37,10 @@ export function withMessageAt(
   return queue.toSpliced(at, 0, m);
 }
 
-/** Refuses a change while only the user can say whether a message arrived. */
+/** Refuses a change until the user decides about a message that may have arrived. */
 export function checkDelivery(messages: readonly QueuedMessage[]) {
   if (messages.some((m) => m.submission === "uncertain")) {
-    throw new Error(
-      "Resolve the earlier message's delivery in the panel first.",
-    );
+    throw new Error("Resolve the earlier message's delivery first.");
   }
 }
 

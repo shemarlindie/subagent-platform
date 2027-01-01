@@ -10,11 +10,11 @@ import { turnFiles } from "./schema.ts";
 
 const rowSchema = createSelectSchema(turnFiles);
 
-/** Read only the visible replies and turns that ended without a reply. */
+/** Adds the recorded edits of each result's turn. */
 export function attachTurnChanges(
   database: Database,
   taskId: string,
-  results: ConversationEntry[],
+  results: Pick<ConversationEntry, "turn" | "changes">[],
 ) {
   if (!results.length) return;
 

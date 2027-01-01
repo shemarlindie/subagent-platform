@@ -10,7 +10,6 @@ import { panelTimingTool } from "./panel-timing-tool.ts";
 import { panelViewTools } from "./panel-view-tools.ts";
 import { pendingUpdateTools } from "./pending-update-tools.ts";
 import { projectTools } from "./project-tools.ts";
-import { queueTools } from "./queue-tools.ts";
 import { responseTool } from "./response.ts";
 import { runtimeTools } from "./runtime-tools.ts";
 import { settingsTools } from "./settings-tools.ts";
@@ -74,7 +73,6 @@ export function userTools(context: ToolContext) {
     }),
     ...messageTools(context),
     ...panelViewTools(c, owner, host.planUsageProvider),
-    ...queueTools(c, owner),
     app_respond: tool({
       ...responseTool({ ...context, authority: "user" }),
       description: "User interface only. Submit the exact pending decision.",
