@@ -12,12 +12,14 @@ import {
   type InputAuthority,
 } from "../../../../shared/tasks/model.ts";
 import { replyFrom } from "../../../../shared/tasks/task-list.ts";
+import { turnChanges } from "../../../features/changes/turn-files.ts";
 import {
   autoRegisterChatProject,
   chatProjectAccess,
   sessionProject,
 } from "../../../features/projects/chat-project.ts";
 import { projectManager } from "../../../features/projects/projects.ts";
+import { waitingOn } from "../../../features/tasks/conversation/attention.ts";
 import {
   markerPattern,
   waitForTasks,
@@ -136,19 +138,28 @@ export function agentTaskTools(context: ToolContext) {
     get_task: tool({
       readOnly: true,
       description:
-        "Read a task's full state: status, turn (the number of turns started), pending input, draft (the message being written), pending steers not yet taken, queue (messages waiting for their own turn, and whether an interrupt paused it), plan (the worker's latest steps and their status, with stale when a later message reached the worker), branch for worktree tasks and an excerpt of the latest reply. Use list_messages to read full replies. Change the queue with edit_queued_message, move_queued_message (to do one first), remove_queued_messages (also to clear it), restore_queued_messages, steer_queued_message (to send one now) and resume_queue. If error_code is execution_lost, ask the user to check that no command is still running before you resume.",
+        "Read a task's full state: status, turn (the number of turns started), pending input, draft (the message being written), pending steers not yet taken, queue (messages waiting for their own turn, and whether an interrupt paused it), plan (the worker's latest steps and their status, with stale when a later message reached the worker), branch for worktree tasks and an excerpt of the latest reply. Use list_messages to read full replies. Change the queue with edit_queued_message, move_queued_message (to do one first), remove_queued_messages (also to clear it), restore_queued_messages, steer_queued_message (to send one now) and resume_queue. attention says why the task can't go on and what to do next, and changes lists the files a failed or interrupted turn edited.",
       schema: taskId,
       run: (a) => {
         const t = c.store.get(a.task_id, owner);
 
         const draft = c.drafts.get(t.id);
+        const reply = replyFrom(c.store.latestEvent(t.id, "agent.reply"));
+        const attention = waitingOn(c, t, reply);
+
+        const changes =
+          t.status === "failed" || t.status === "interrupted"
+            ? turnChanges(c.store.database, t.id, [t.turn]).get(t.turn)
+            : undefined;
 
         return {
           ...t,
           // Agents miscount a bare list when the user says "move item 4".
           queue: t.queue.map((m, index) => ({ item: index + 1, ...m })),
           ...pendingResponse(c, t),
-          reply: replyFrom(c.store.latestEvent(t.id, "agent.reply")) ?? null,
+          reply: reply ?? null,
+          ...(attention && { attention }),
+          ...(changes && { changes }),
           ...(draft ? { draft } : {}),
         };
       },

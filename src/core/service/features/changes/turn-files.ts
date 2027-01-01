@@ -10,16 +10,12 @@ import { turnFiles } from "./schema.ts";
 
 const rowSchema = createSelectSchema(turnFiles);
 
-/** Read only the visible replies and turns that ended without a reply. */
-export function attachTurnChanges(
+/** The recorded edits of each of these turns that has any. */
+export function turnChanges(
   database: Database,
   taskId: string,
-  results: ConversationEntry[],
+  turns: number[],
 ) {
-  if (!results.length) return;
-
-  const turns = results.map((m) => m.turn);
-
   const rows = database.orm
     .select()
     .from(turnFiles)
@@ -32,11 +28,31 @@ export function attachTurnChanges(
     .orderBy(turnFiles.turn, turnFiles.path)
     .all();
 
-  const byTurn = Map.groupBy(rows, (row) => row.turn);
+  return new Map(
+    [...Map.groupBy(rows, (row) => row.turn)].map(([turn, files]) => [
+      turn,
+      summarize(taskId, files),
+    ]),
+  );
+}
+
+/** Read only the visible replies and turns that ended without a reply. */
+export function attachTurnChanges(
+  database: Database,
+  taskId: string,
+  results: ConversationEntry[],
+) {
+  if (!results.length) return;
+
+  const changes = turnChanges(
+    database,
+    taskId,
+    results.map((m) => m.turn),
+  );
 
   for (const result of results) {
-    const files = byTurn.get(result.turn);
-    if (files) result.changes = summarize(taskId, files);
+    const edits = changes.get(result.turn);
+    if (edits) result.changes = edits;
   }
 }
 
