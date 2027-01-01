@@ -7,7 +7,6 @@ import type {
   TaskMessage,
 } from "../../../src/core/shared/tasks/model.ts";
 import {
-  checkEdit,
   removableMessages,
   restorableMessages,
   withMessageAt,
@@ -110,7 +109,10 @@ export function previewQueueTool(
     const { delivery, recorded, ...steer } = message;
     task.pending_steers = [...task.pending_steers, steer];
   } else if (name === "edit_queued_message") {
-    checkEdit(message, String(args.previous));
+    if (message.recorded) {
+      throw new Error("A steer the worker already has can't be edited.");
+    }
+
     message.message = String(args.message);
   } else {
     if (message.recorded) {

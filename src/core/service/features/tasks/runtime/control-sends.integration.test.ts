@@ -57,10 +57,7 @@ test("refused commands and their aliases fail on send and queued-message edit, a
   });
 
   await assert.rejects(
-    c.editQueued("alice", t.id, queued.message_id, {
-      previous: "Later",
-      message: "/reset",
-    }),
+    c.editQueued("alice", t.id, queued.message_id, "/reset"),
     { message: /^\/reset can't run in a task/ },
   );
 

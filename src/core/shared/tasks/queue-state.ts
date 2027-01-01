@@ -25,22 +25,6 @@ export type QueueRemoval = QueueState & { removed: QueuePlacement[] };
 /** A restore also returns the IDs of the messages it put back. */
 export type QueueRestore = QueueState & { restored: string[] };
 
-/** A queued message's new text, and the text it replaces. */
-export type QueuedEdit = { previous: string; message: string };
-
-/** Refuses an edit of a steer the worker has, or of text that changed since. */
-export function checkEdit(m: QueuedMessage, previous: string) {
-  if (m.recorded) {
-    throw new Error("A steer the worker already has can't be edited.");
-  }
-
-  if (m.message !== previous) {
-    throw new Error(
-      "That message was edited since you read it, so your change wasn't saved. Read its latest text, then edit it again.",
-    );
-  }
-}
-
 /** The queue with a message at `index`. Steers the worker already has come first. */
 export function withMessageAt(
   queue: readonly QueuedMessage[],

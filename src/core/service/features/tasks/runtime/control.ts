@@ -15,7 +15,6 @@ import {
 } from "../../../../shared/tasks/model.ts";
 import {
   checkDelivery,
-  type QueuedEdit,
   type QueuePlacement,
 } from "../../../../shared/tasks/queue-state.ts";
 import { logError, logEvent } from "../../../platform/logging/logger.ts";
@@ -834,14 +833,14 @@ export class Control {
     owner: string,
     id: string,
     messageId: string,
-    edit: QueuedEdit,
+    message: string,
   ) {
-    await this.checkCommand(this.executionTask(owner, id), edit.message);
+    await this.checkCommand(this.executionTask(owner, id), message);
     const t = this.executionTask(owner, id);
 
     const attached = this.attachments.list(t.id, messageId).length;
-    refuseAttachedCommand(this.runsCommands(t), edit.message, attached);
-    editQueuedMessage(this.store, t, messageId, edit);
+    refuseAttachedCommand(this.runsCommands(t), message, attached);
+    editQueuedMessage(this.store, t, messageId, message);
 
     return t;
   }

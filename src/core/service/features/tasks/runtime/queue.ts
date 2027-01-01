@@ -8,11 +8,9 @@ import {
 } from "../../../../shared/tasks/model.ts";
 import {
   checkDelivery,
-  checkEdit,
   removableMessages,
   restorableMessages,
   withMessageAt,
-  type QueuedEdit,
   type QueuePlacement,
 } from "../../../../shared/tasks/queue-state.ts";
 import { now } from "../../../../shared/time.ts";
@@ -353,11 +351,13 @@ export function editQueuedMessage(
   store: Store,
   t: Task,
   messageId: string,
-  { previous, message }: QueuedEdit,
+  message: string,
 ) {
   const m = queuedMessage(t, messageId);
 
-  checkEdit(m, previous);
+  if (m.recorded) {
+    throw new Error("A steer the worker already has can't be edited.");
+  }
 
   commitQueue(store, t, () => {
     m.message = message;

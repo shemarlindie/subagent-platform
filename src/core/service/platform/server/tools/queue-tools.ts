@@ -19,12 +19,11 @@ export function agentQueueTools({ c, owner }: ToolContext) {
         "Replace a queued message's text before its turn starts. Write the new text yourself from the user's request. It keeps its sender, attachments and place.",
       schema: queuedMessage.extend({
         message: z.string().min(1).max(20000),
-        previous: z
-          .string()
-          .describe("The message value from the queue in get_task."),
       }),
-      run: async ({ task_id, message_id, ...edit }) =>
-        queueState(await c.editQueued(owner, task_id, message_id, edit)),
+      run: async (a) =>
+        queueState(
+          await c.editQueued(owner, a.task_id, a.message_id, a.message),
+        ),
     }),
     move_queued_message: tool({
       description:

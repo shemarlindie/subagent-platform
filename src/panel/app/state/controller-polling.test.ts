@@ -636,8 +636,8 @@ test("a late list cannot undo a confirmed queue edit or change the next Undo", a
   transport.tasks = [original];
   await controller.start();
 
-  const current = () =>
-    controller.getSnapshot().tasks[0]?.queue[0]?.message ?? "";
+  const row = () => controller.getSnapshot().tasks[0] ?? original;
+  const current = () => row().queue[0]?.message;
 
   const values = [current()];
 
@@ -663,7 +663,7 @@ test("a late list cannot undo a confirmed queue edit or change the next Undo", a
   };
 
   const save = (value: string) =>
-    controller.taskActions.editQueued(original, message.id, current(), value);
+    controller.taskActions.editQueued(row(), message.id, value);
 
   await save("First");
   await save("Second");
@@ -678,10 +678,9 @@ test("a late list cannot undo a confirmed queue edit or change the next Undo", a
   const edits = ["First", "Second", "First", "Original", "First", "Second"];
 
   expect(transport.argsFor(tool)).toEqual(
-    edits.map((text, i) => ({
+    edits.map((text) => ({
       task_id: original.id,
       message_id: message.id,
-      previous: edits[i - 1] ?? "Original",
       message: text,
     })),
   );

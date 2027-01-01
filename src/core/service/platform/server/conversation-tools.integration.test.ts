@@ -461,18 +461,11 @@ test("delivery and sender follow the calling tool", async () => {
     2,
   );
 
-  const edit = {
+  await parent("edit_queued_message", {
     task_id: t.id,
     message_id: mine.message_id,
-    previous: "Queued by user",
-  };
-
-  await parent("edit_queued_message", { ...edit, message: "By parent" });
-
-  // The panel still shows the text the agent replaced.
-  await expect(
-    user("edit_queued_message", { ...edit, message: "By user" }),
-  ).rejects.toThrow(/edited since you read it/);
+    message: "By parent",
+  });
 
   await parent("remove_queued_messages", {
     task_id: t.id,
@@ -518,7 +511,6 @@ test("undo restores removed queued messages with their identity, and never start
   await user("edit_queued_message", {
     task_id: t.id,
     message_id: first,
-    previous: "From parent",
     message: "Edited parent note",
   });
 

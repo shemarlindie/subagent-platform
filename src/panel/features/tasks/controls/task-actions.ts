@@ -225,18 +225,19 @@ export class TaskActions {
     });
   }
 
-  /** Changes a queued message from the text the user saw, unless it changed since. */
-  editQueued(task: Task, messageId: string, previous: string, message: string) {
-    const edit = (from: string, to: string) =>
+  editQueued(task: Task, messageId: string, message: string) {
+    const previous = task.queue.find((m) => m.id === messageId)?.message ?? "";
+
+    const edit = (text: string) =>
       this.runQueue(task.id, "edit_queued_message", {
         message_id: messageId,
-        previous: from,
-        message: to,
+        message: text,
       });
 
-    return changeQueue(this.context.undo, task, () => edit(previous, message), {
+    return changeQueue(this.context.undo, task, () => edit(message), {
+      changed: () => message !== previous,
       label: () => `Edited ${quote(previous)}`,
-      undo: () => edit(message, previous),
+      undo: () => edit(previous),
     });
   }
 

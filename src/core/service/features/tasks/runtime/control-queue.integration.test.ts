@@ -347,10 +347,7 @@ test("queued messages can be reordered behind the steers the worker already has"
   );
 
   await assert.rejects(
-    c.editQueued("alice", t.id, pending.id, {
-      previous: "Pending",
-      message: "Changed",
-    }),
+    c.editQueued("alice", t.id, pending.id, "Changed"),
     /can't be edited/,
   );
 

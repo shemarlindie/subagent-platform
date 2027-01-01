@@ -38,8 +38,6 @@ export function QueuedMessageRow({
 }: QueuedMessageRowProps) {
   const controller = useController();
   const [draft, setDraft] = useState<string>();
-  /** The text being edited, which a save replaces only if it's still current. */
-  const [base, setBase] = useState("");
   // Only a switch between reading and editing fades, not the first render.
   const [switched, setSwitched] = useState(false);
   const row = useRef<HTMLDivElement>(null);
@@ -48,26 +46,21 @@ export function QueuedMessageRow({
   const swap = switched ? " motion-swap" : "";
   useAnimatedHeight(row, editing);
 
-  const edit = () => {
+  /** Starts editing with `text`, or stops with nothing. */
+  const toggleEditing = (text?: string) => {
     setSwitched(true);
-    setBase(message.message);
-    setDraft(message.message);
+    setDraft(text);
   };
-
-  const cancel = () => setDraft(undefined);
 
   const save = async () => {
     const text = draft?.trim();
-    if (draft === base || text === base) return cancel();
     if (!text) return;
 
     const saved = await act((task) =>
-      controller.taskActions.editQueued(task, message.id, base, text),
+      controller.taskActions.editQueued(task, message.id, text),
     );
 
-    if (!saved) return;
-    setBase(text);
-    setDraft((current) => (current === draft ? undefined : current));
+    if (saved) setDraft((current) => (current === draft ? undefined : current));
   };
 
   const remove = () =>
@@ -81,7 +74,7 @@ export function QueuedMessageRow({
 
     if (event.key === "Escape") {
       event.preventDefault();
-      cancel();
+      toggleEditing();
     } else if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       controller.run(save);
@@ -147,7 +140,7 @@ export function QueuedMessageRow({
                 size={10}
                 className="chat-queue-icon-button"
                 disabled={busy}
-                onClick={edit}
+                onClick={() => toggleEditing(message.message)}
               />
             )}
             <IconButton
@@ -174,7 +167,7 @@ export function QueuedMessageRow({
               icon="minus"
               size={10}
               className="chat-queue-icon-button"
-              onClick={cancel}
+              onClick={() => toggleEditing()}
             />
           </>
         )}
