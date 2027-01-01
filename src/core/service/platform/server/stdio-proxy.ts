@@ -55,7 +55,14 @@ const confirmation = z.object({
   confirm: z.boolean().meta({ title: "Confirm this decision" }),
 });
 
+/** Tools whose decision can be the user's, with the user tool that takes it. */
+const userDecisions: Record<string, string> = {
+  respond: "app_respond",
+  delete_tasks: "app_delete_tasks",
+};
+
 type Decision = Pick<z.infer<typeof confirmationRequired>, "next_step"> & {
+  tool: string;
   answer: Record<string, unknown>;
 };
 
@@ -63,11 +70,13 @@ type Decision = Pick<z.infer<typeof confirmationRequired>, "next_step"> & {
 const decisions = createRequestStateCodec<Decision>({ key: randomBytes(32) });
 
 /**
- * Forwards an answer. When the decision is the user's, it asks them in the
- * host, which repeats the call with what they said.
+ * Forwards a call to one of `userDecisions`. When the decision is the user's,
+ * it asks them in the host, which repeats the call with what they said.
  */
-async function respond(
+async function forwardDecision(
   forwardTool: ForwardTool,
+  tool: string,
+  userTool: string,
   args: Record<string, unknown>,
   mcpReq: ServerContext["mcpReq"],
 ): Promise<ToolReply | InputRequiredResult> {
@@ -78,11 +87,11 @@ async function respond(
 
     return acceptedContent(mcpReq.inputResponses, "decision", confirmation)
       ?.confirm
-      ? forwardTool("app_respond", asked.answer, mcpReq)
+      ? forwardTool(asked.tool, asked.answer, mcpReq)
       : { error: "No confirmation received. " + asked.next_step };
   }
 
-  const reply = await forwardTool("respond", args, mcpReq);
+  const reply = await forwardTool(tool, args, mcpReq);
 
   const pending =
     "result" in reply
@@ -100,7 +109,9 @@ async function respond(
       }),
     },
     requestState: await decisions.mint({
-      answer: "type" in answer ? answer : { type: "project_review", ...answer },
+      tool: userTool,
+      answer:
+        "action" in answer ? { type: "project_review", ...answer } : answer,
       next_step: pending.next_step,
     }),
   });
@@ -325,10 +336,11 @@ export function runStdioProxy({
             return task;
           }
 
-          const reply =
-            tool === "respond"
-              ? await respond(forwardTool, args, mcpReq)
-              : await forwardTool(tool, args, mcpReq);
+          const userTool = userDecisions[tool];
+
+          const reply = userTool
+            ? await forwardDecision(forwardTool, tool, userTool, args, mcpReq)
+            : await forwardTool(tool, args, mcpReq);
 
           return "resultType" in reply ? reply : toolResult(d, reply);
         },

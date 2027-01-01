@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import { speedSchema } from "../../../../shared/providers/speed.ts";
+import { deletionPrompt } from "../../../features/tasks/input/deletion-prompt.ts";
 import type { Control } from "../../../features/tasks/runtime/control.ts";
 import {
   deletionConfirmation,
@@ -18,7 +19,18 @@ const archivedOnly = z
   .optional()
   .describe("Refuse if any of task_ids is no longer archived.");
 
-/** The tools the agent and the panel share for a task's speed and archive state. */
+/** What deleting reviewed tasks takes, from the panel or a host confirmation. */
+export const reviewedDeletion = z.strictObject({
+  task_ids: taskIds,
+  delete_agent_task: z.boolean().default(false),
+  archived_only: archivedOnly,
+  confirmation: deletionConfirmation,
+});
+
+/**
+ * The agent's tools for a task's speed, archive state, and deletion. The panel
+ * shares the first two.
+ */
 export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
   return {
     set_task_speed: tool({
@@ -40,6 +52,19 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
         stop: z.boolean().optional(),
       }),
       run: (a) => c.archives.set(owner, a.task_ids, a.archived, a.stop),
+    }),
+    // Not marked destructive, or Codex adds its own prompt before the confirmation.
+    delete_tasks: tool({
+      description:
+        "Permanently delete tasks, only when the user asks to delete them. To archive or clean up, use set_tasks_archived. Name the tasks in your reply, then call this. The host asks the user to confirm. If it can't, point them to Delete task in the panel. Set delete_agent_task only if the user also asks to delete the workers' own sessions.",
+      schema: reviewedDeletion.pick({
+        task_ids: true,
+        delete_agent_task: true,
+      }),
+      run: async (a) =>
+        deletionPrompt(
+          await c.taskDeletionPreview(owner, a.task_ids, a.delete_agent_task),
+        ),
     }),
   };
 }
@@ -146,12 +171,7 @@ export function taskLifecycleTools(c: Control, owner: string) {
       destructive: true,
       description:
         "User interface only: delete the reviewed resources. Pass the confirmation from app_preview_task_deletion with the same task IDs, delete_agent_task and archived_only choices. It first stops the tasks' turns and discards their waiting messages. Refresh the preview if resources change. This can't be undone.",
-      schema: z.strictObject({
-        task_ids: taskIds,
-        delete_agent_task: z.boolean().default(false),
-        archived_only: archivedOnly,
-        confirmation: deletionConfirmation,
-      }),
+      schema: reviewedDeletion,
       run: (a) =>
         c.delete(
           owner,

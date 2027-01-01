@@ -35,6 +35,10 @@ one decision. If the host can't confirm or an API client receives
 `confirmation_required`, follow `next_step`. A parent can approve a group only
 with delegation and consent for every task.
 
+`delete_tasks` always needs the user's confirmation, which the stdio proxy
+requests the same way. An API client receives `confirmation_required`, and the
+user can delete the tasks in the panel.
+
 Start `description` with a short title line and a blank line, then the full
 worker request. The task title is the first sentence of that line, cut to 120
 characters. The original title determines the worktree branch and folder names.
@@ -212,8 +216,7 @@ model. Authenticated raw service clients are trusted administrators.
 Model-visible tools may read settings and change ordinary defaults. The `schema`
 that `get_settings` returns gives field types, available choices, and bounds,
 and marks user-only groups with `userOnly: true`. Changing those, manually
-registering folders, editing folder trust and deleting tasks need an app-only
-tool. See
+registering folders, and editing folder trust need an app-only tool. See
 [the app-only tools](../src/core/service/platform/server/tools/user-tools.ts).
 
 For `list_tasks` and `app_list_tasks`, `archived` accepts `exclude` (default),
@@ -224,7 +227,7 @@ draft with the request ID in `project_answer`. For existing tasks,
 `app_set_review_servers` updates the pending choice without approving.
 `app_respond` requires an explicit `servers` value on approval when offered.
 
-Before deleting tasks, show the user the resources from
+Before calling `app_delete_tasks`, show the user the resources from
 `app_preview_task_deletion`. Preview again if resources change.
 
 ### Settings transfer

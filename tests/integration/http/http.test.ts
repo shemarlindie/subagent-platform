@@ -4,7 +4,18 @@ import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { beforeEach, describe, test, vi, type TestContext } from "vitest";
+import {
+  ElicitRequestSchema,
+  type ElicitResult,
+} from "@modelcontextprotocol/sdk/types.js";
+import {
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+  type TestContext,
+} from "vitest";
 
 import { fixtureProvider } from "../../../dev/service/fixture-provider-test-helpers.ts";
 import { Projects } from "../../../src/core/service/features/projects/projects.ts";
@@ -961,6 +972,50 @@ test("the proxy reports a committed deletion even if reclaiming space fails", as
     c.store.all().map((task) => task.id),
     ["second"],
   );
+});
+
+test("chat deletes only the tasks the user confirmed, unless they changed", async (t) => {
+  const { c, task, connectProxy } = await changeService(t, "ac-chat-delete-");
+  const client = await connectProxy();
+  for (const id of ["first", "second"]) c.store.save(task(id, "local"));
+  const first = { ...task("first", "local"), title: "Renamed" };
+  const left = () => c.store.all().map(({ id }) => id);
+
+  const remove = (answer: () => ElicitResult) => {
+    client.setRequestHandler(ElicitRequestSchema, async () => answer());
+
+    return client.callTool({
+      name: "delete_tasks",
+      arguments: { task_ids: ["first"] },
+    });
+  };
+
+  const confirm = (): ElicitResult => ({
+    action: "accept",
+    content: { confirm: true },
+  });
+
+  expect((await remove(() => ({ action: "decline" }))).content).toMatchObject([
+    { text: expect.stringContaining("Nothing was deleted") },
+  ]);
+
+  const changed = await remove(() => {
+    c.store.save(first);
+
+    return confirm();
+  });
+
+  expect(changed.content).toMatchObject([
+    { text: expect.stringContaining("details changed") },
+  ]);
+
+  assert.deepEqual(left().sort(), ["first", "second"]);
+
+  expect((await remove(confirm)).structuredContent).toEqual({
+    result: { status: "deleted", deleted_task_ids: ["first"] },
+  });
+
+  assert.deepEqual(left(), ["second"]);
 });
 
 test("a held update wait on the user-tools route returns the new revision when a task is deleted", async (t) => {
