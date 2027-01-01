@@ -187,6 +187,7 @@ export function projectTools(c: Control, owner: string) {
     }),
     app_remove_missing_projects: tool({
       title: "Remove missing projects",
+      destructive: true,
       description:
         "User interface only: revoke approvals for reviewed folders that are still missing. With delete_tasks, delete the reviewed folders' tasks only if all folders are still missing. Keep worktrees and branches.",
       schema: removal.safeExtend({ repositories: missingRepositories }),
@@ -200,6 +201,7 @@ export function projectTools(c: Control, owner: string) {
     }),
     app_remove_project: tool({
       title: "Remove project",
+      destructive: true,
       description:
         "User interface only: remove a saved project approval. With delete_tasks, stop pending work and delete the reviewed tasks, including any isolated worktrees and branches marked for removal. Set discard_changes only if the user confirmed discarding the previewed edits. Project files stay intact.",
       schema: removal
