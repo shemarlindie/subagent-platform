@@ -5,8 +5,8 @@ Use the panel to follow tasks, answer workers and review their changes:
 | To                     | Claude Code                           | Codex desktop app                                                 |
 | ---------------------- | ------------------------------------- | ----------------------------------------------------------------- |
 | Open the panel         | Enter `/delegated-work`               | Ask Codex to open it, or select **Delegated Work** in the sidebar |
-| Start or steer a task  | Ask in chat                           | Ask in chat, or use **New task** and the message box in a task    |
-| Find an earlier task   | Ask in chat, or use **Search tasks**  | Ask in chat, or search the task list                              |
+| Start or steer a task  | [Ask in chat](#ask-in-chat)           | **New task** and the message box in a task, or ask in chat        |
+| Find an earlier task   | **Search tasks**                      | Search the task list                                              |
 | Read the conversation  | **Conversation**                      | **Chat**, with every tool call in **Activity**                    |
 | Answer a worker        | **Needs you**, or tell Claude in chat | **Chat**                                                          |
 | Change settings        | **Manage → Settings**                 | **Settings** in the panel header                                  |
@@ -14,6 +14,27 @@ Use the panel to follow tasks, answer workers and review their changes:
 
 In Claude Desktop, you can also click the task preview above the message box or
 under the call that started the task.
+
+## Ask in chat
+
+You can do most of what the panel does by asking your agent. Use your own words
+in a Claude Code or Codex chat:
+
+| To                         | Try                                                                          |
+| -------------------------- | ---------------------------------------------------------------------------- |
+| Start a task               | "Ask Claude to look into the flaky login test."                              |
+| Check on your tasks        | "How are the reviews going?" or "What did I miss?"                           |
+| Follow up or steer         | "Have Codex fix the issues it found." or "Tell it to skip the tests."        |
+| Stop a task                | "Stop the checkout audit."                                                   |
+| Manage queued messages     | "Move the third message to the front." or "Remove the last one."             |
+| Archive or restore tasks   | "Archive the finished tasks."                                                |
+| Find an earlier task       | "Find the task about the login redirect."                                    |
+| Check usage                | "How much of my Codex plan is left?" or "Which tasks ran longest this week?" |
+| Change speed or cost limit | "Raise the limit to $5."                                                     |
+| Change default settings    | "Use worktrees by default."                                                  |
+
+Checking on tasks, finding them, and asking about past usage cover work started
+in that chat. To include everything, ask about all your projects.
 
 ## Start a task
 
@@ -120,11 +141,12 @@ task's message box:
   now** stops the turn to send pending steers. If the worker finishes first,
   they move to the front of the queue with their text and order fixed.
 - Messages queue while the worker waits for your answer or permission. You can
-  edit, reorder or remove queued messages in the Codex panel, or ask in chat in
-  either app. The [10-message limit](mcp-reference.md#waiting-message-limit)
-  includes pending steers.
-- Interrupting a task pauses its queue. Choose **Resume**, ask in chat, or send
-  another message.
+  edit, reorder or remove queued messages in the Codex panel or
+  [in chat](#ask-in-chat). The
+  [10-message limit](mcp-reference.md#waiting-message-limit) includes pending
+  steers.
+- Interrupting a task pauses its queue. Choose **Resume** in the Codex panel,
+  [ask in chat](#ask-in-chat), or send another message.
 - Changing an idle task's [cost limit](configuration.md#cost-limits) doesn't
   restart it. Send a follow-up or ask Claude Code to continue.
 
@@ -138,10 +160,6 @@ In a chat, the panel counts replies, failures and questions that the parent
 agent hasn't read yet. Select the count to review them, then choose **Send to
 Codex**, or **Review message** and **Send** in Claude Code. **Mark seen** clears
 the count without sending anything.
-
-You can also ask in chat what needs you or what you missed. The answer covers
-work started in that chat, unless you ask about all your projects. It marks
-nothing as read.
 
 To bring one task into the chat, choose **Bring to Codex** or **Bring to Claude
 Code**. You can edit the message before it's sent.
@@ -168,11 +186,12 @@ In the panel, archiving stops pending work and discards queued messages. An hour
 later, the service removes the task's worktree unless it has uncommitted changes
 or a command may still be running. The branch stays.
 
+[In chat](#ask-in-chat), your agent asks before stopping pending work, unless
+you already told it to.
+
 To restore a task, [send it a message](task-continuation.md#continue-a-task) or
-unarchive it. You can also ask in chat to archive or restore tasks. Your agent
-asks before stopping tasks with pending work, unless you already asked it to.
-Archived tasks are under **Manage → Archived tasks** in Claude Code and
-**Projects → View archived tasks** in Codex.
+unarchive it. Archived tasks are under **Manage → Archived tasks** in Claude
+Code and **Projects → View archived tasks** in Codex.
 
 ### Delete tasks
 
@@ -221,11 +240,9 @@ Turn on **Settings → Appearance → Plan usage meter** in Codex to see how muc
 your worker's plan is used. Claude Code shows the meter on Codex tasks. Select
 it to see each limit and when it resets.
 
-You can also ask in either chat how much of your Codex or Claude plan is left,
-even with the meter off. The answer covers the accounts your workers use, which
-can differ from the app's own.
-
-Ask which delegated tasks ran longest this week or how much Claude's tasks cost.
+You can also [ask in chat](#ask-in-chat) about plan limits and what past tasks
+cost, even with the meter off. Plan limits cover the accounts your workers use,
+which can differ from the app's own.
 
 Costs are estimates at API list prices. Codex doesn't report a cost for each
 task.

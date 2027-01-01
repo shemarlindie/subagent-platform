@@ -86,6 +86,9 @@ Ask in a chat:
 - **Claude Code:** _"Have Codex review my uncommitted changes."_
 - **Codex:** _"Brainstorm with Claude on how to simplify signup."_
 
+You can also manage tasks from chat, such as _"Archive the finished tasks."_ See
+[Ask in chat](docs/panel-guide.md#ask-in-chat) for more.
+
 By default, workers use your current checkout. To keep their edits separate, ask
 for a worktree. [Review a checkout](docs/panel-guide.md#review-a-checkout) in
 chat or **Needs you**.
