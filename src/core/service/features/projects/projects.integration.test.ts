@@ -269,28 +269,25 @@ test("project removal rejects newly added tasks and locks the batch during clean
   await started.promise;
 
   try {
-    await assert.rejects(f.task(), /being (?:removed|deleted)/);
+    await assert.rejects(f.task(), /removal finishes/);
 
     for (const task of [first, second]) {
       assert.throws(
         () => f.control.rename("owner", task.id, "Changed"),
-        /being (?:removed|deleted)/,
+        /being deleted/,
       );
 
       await assert.rejects(
         f.control.send("owner", task.id, "Continue", "user"),
-        /being (?:removed|deleted)/,
+        /being deleted/,
       );
 
-      await assert.rejects(
-        f.control.delete("owner", task.id),
-        /being (?:removed|deleted)/,
-      );
+      await assert.rejects(f.control.delete("owner", task.id), /being deleted/);
     }
 
     await assert.rejects(
       f.control.removeProject("owner", f.repository),
-      /being (?:removed|deleted)/,
+      /removal finishes/,
     );
 
     assert.equal(f.store.all().length, 2);
@@ -476,7 +473,7 @@ test("a missing folder blocks no other project and loses access only on removal"
   const parent = join(dir, "gone");
   await rm(parent, { recursive: true });
 
-  async function checkMissing(code: string) {
+  async function checkMissing() {
     assert.equal(await projects.resolve(available), available);
 
     assert.deepEqual(
@@ -484,16 +481,16 @@ test("a missing folder blocks no other project and loses access only on removal"
       [available, absent],
     );
 
-    await assert.rejects(projects.resolve(absent), { code });
+    await assert.rejects(projects.resolve(absent), /doesn't exist/);
     await assert.rejects(projects.resolve(outside), RepositoryNotApproved);
   }
 
-  await checkMissing("ENOENT");
+  await checkMissing();
   await repo("gone/repo");
   assert.equal(await projects.resolve(absent), absent);
   await rm(parent, { recursive: true });
   await writeFile(parent, "no longer a directory");
-  await checkMissing(process.platform === "win32" ? "ENOENT" : "ENOTDIR");
+  await checkMissing();
 
   projects.remove(absent);
   projects.remove(absent);

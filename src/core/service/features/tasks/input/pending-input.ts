@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import type { InputAuthority, Task } from "../../../../shared/tasks/model.ts";
+import { providerUnavailable } from "../../providers/registration.ts";
 import type { ProviderTaskPolicy } from "../../providers/task-policy.ts";
 import type { RunContext } from "../../providers/types.ts";
 import {
@@ -16,6 +17,10 @@ import type { Store } from "../storage/store.ts";
 type InputDecision = Awaited<ReturnType<RunContext["input"]>> & {
   authority: InputAuthority;
 };
+
+/** Why an answer fails when it doesn't fit what the task waits for. */
+export const UNEXPECTED_ANSWER =
+  "The task isn't waiting for this answer. Check its current request.";
 
 /** Release the input shown to the user. */
 export function clearPendingInput(task: Task) {
@@ -70,7 +75,7 @@ export class PendingInput {
   /** Records who decided the request, with a question's answers, and resumes the worker. */
   submit(decision: InputDecision) {
     if (!this.resolveInput) {
-      throw new Error("No active input request");
+      throw new Error(UNEXPECTED_ANSWER);
     }
 
     this.resolveInput(decision);
@@ -92,7 +97,7 @@ export class PendingInput {
     if (inputSignal.aborted) throw new Error("Input interrupted");
 
     const policy = this.policy;
-    if (!policy) throw new Error("Provider is not enabled");
+    if (!policy) throw new Error(providerUnavailable(t.provider));
     const kind = policy.inputKind(tool);
 
     const approved =
@@ -194,7 +199,7 @@ export class PendingInput {
   private saveDecision({ approved, input, authority }: InputDecision) {
     const t = this.task;
     const request = t.pending_input;
-    if (!request) throw new Error("No active input request");
+    if (!request) throw new Error(UNEXPECTED_ANSWER);
 
     const answers =
       request.kind === "question" && approved

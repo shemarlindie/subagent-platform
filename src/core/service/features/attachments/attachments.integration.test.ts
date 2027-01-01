@@ -522,7 +522,7 @@ test("failed starts and overlapping project removal leave no folder", async () =
   assert.equal((await taskFolders(root)).length, 1);
   await c.removeProject("alice", repository, { delete_tasks: true });
   held.resolve();
-  await assert.rejects(start, /being deleted/);
+  await assert.rejects(start, /removal finishes/);
   assert.deepEqual(store.all(), []);
   assert.deepEqual(await taskFolders(root), []);
 });

@@ -60,6 +60,18 @@ export class ProjectTargetError extends Error {
   override name = "ProjectTargetError";
 }
 
+/** A folder inside a Git repository, where a task needs the repository's root. */
+export class SubfolderError extends ProjectTargetError {
+  override name = "SubfolderError";
+
+  constructor(root: string, options?: ErrorOptions) {
+    super(
+      `This folder is inside the Git repository ${root}. Use ${root} instead.`,
+      options,
+    );
+  }
+}
+
 const notApproved = {
   project:
     "This project was removed or hasn't been approved. Add it to continue.",
@@ -88,13 +100,20 @@ export async function accessibleRealpath(path: string) {
     const actual = await realpath(path);
 
     if (!(await stat(actual)).isDirectory()) {
-      throw new ProjectTargetError("Project root must be a directory");
+      throw new ProjectTargetError(`${path} isn't a folder.`);
     }
 
     await (await opendir(actual)).close();
 
     return actual;
   } catch (error) {
+    if (isMissingPathError(error)) {
+      throw new ProjectTargetError(
+        `${path} doesn't exist. Check the path or restore the folder.`,
+        { cause: error },
+      );
+    }
+
     const code = (error as NodeJS.ErrnoException).code;
 
     if (code === "EPERM" || code === "EACCES") {
@@ -206,7 +225,7 @@ export class Workspaces {
       throw new RepositoryNotApproved(actual, "folderWithoutGit");
     }
 
-    if (root && root !== actual) throw new Error("Use repository root");
+    if (root && root !== actual) throw new SubfolderError(root);
 
     return { repository: actual, inheritedFrom };
   }
@@ -284,7 +303,12 @@ export class Workspaces {
               "--verify",
               "--end-of-options",
               `${t.revision}^{commit}`,
-            ])
+            ]).catch((cause: unknown) => {
+              throw new Error(
+                `Git can't find ${t.revision} in this project. Check the branch or commit name.`,
+                { cause },
+              );
+            })
           ).trim()
         : undefined;
 

@@ -519,7 +519,10 @@ test("cancelled queued input rejects promptly without bypassing the active permi
     () => store.get(task.id, "alice").pending_input?.input.command === "third",
   );
 
-  assert.throws(() => c.input("alice", task.id, first.id, true), /stale/);
+  assert.throws(
+    () => c.input("alice", task.id, first.id, true),
+    /isn't waiting/,
+  );
 
   c.input("alice", task.id, pendingInput(store, task.id).id, false);
 

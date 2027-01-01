@@ -30,6 +30,7 @@ import { checkCommand, taskCommands } from "../conversation/command-policy.ts";
 import { Drafts } from "../conversation/drafts.ts";
 import { SessionPrompts } from "../conversation/session-prompts.ts";
 import { UpdateWaits } from "../conversation/updates.ts";
+import { UNEXPECTED_ANSWER } from "../input/pending-input.ts";
 import { ActivityPages } from "../storage/activity-pages.ts";
 import { PendingUpdateStore } from "../storage/pending-update-store.ts";
 import { PinStore } from "../storage/pin-store.ts";
@@ -968,7 +969,7 @@ export class Control {
     const t = this.executionTask(owner, id);
 
     if (t.pending_input?.id !== requestId) {
-      throw new Error("Input request is stale");
+      throw new Error(UNEXPECTED_ANSWER);
     }
 
     if (authority !== "user" && !this.parentMayAnswer(t)) {
@@ -978,7 +979,7 @@ export class Control {
     }
 
     const a = this.active.get(id);
-    if (!a) throw new Error("No active input request");
+    if (!a) throw new Error(UNEXPECTED_ANSWER);
 
     a.input.submit({ approved, input, message, authority });
 

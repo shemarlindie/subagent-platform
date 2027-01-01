@@ -633,7 +633,7 @@ test("invalid settings updates cannot partially persist other settings", () => {
       {
         task: { provider: "claude", budget: { max_cost_usd: { amount: 10 } } },
       },
-      /not enabled/,
+      /isn't available/,
     ],
     [limit({ enabled: true, amount: 0 })],
     [limit({ enabled: "yes" })],

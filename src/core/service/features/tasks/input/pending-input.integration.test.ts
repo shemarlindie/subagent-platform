@@ -4,7 +4,7 @@ import { task as runningTask } from "../../../../shared/tasks/activity/activity-
 import type { ProviderTaskPolicy } from "../../providers/task-policy.ts";
 import { captureTiming } from "../runtime/timing-test-harness.ts";
 import { testStore } from "../storage/store-test-harness.ts";
-import { PendingInput } from "./pending-input.ts";
+import { PendingInput, UNEXPECTED_ANSWER } from "./pending-input.ts";
 
 /** Lets pending requests take their turn without moving the clock. */
 async function settle() {
@@ -127,7 +127,7 @@ test("cancelling shown requests clears them and lets the next request take its t
   expect(saved.waiting_reason).toBeUndefined();
 
   expect(() => input.submit({ approved: true, authority: "user" })).toThrow(
-    "No active input request",
+    UNEXPECTED_ANSWER,
   );
 });
 

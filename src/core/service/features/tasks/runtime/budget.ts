@@ -1,8 +1,7 @@
-import type { Start, Task } from "../../../../shared/tasks/model.ts";
+import type { Task } from "../../../../shared/tasks/model.ts";
+import { providerUnavailable } from "../../providers/registration.ts";
 import { RunError } from "../../providers/run-error.ts";
 import type { Provider } from "../../providers/types.ts";
-
-type Budget = Start["budget"];
 
 /**
  * Rejects a missing provider or a budget it can't enforce, and returns the
@@ -10,9 +9,9 @@ type Budget = Start["budget"];
  */
 export function validateBudgets(
   provider: Provider | undefined,
-  task: { budget: Budget },
+  task: Pick<Task, "provider" | "budget">,
 ) {
-  if (!provider) throw new Error("Provider is not enabled");
+  if (!provider) throw new Error(providerUnavailable(task.provider));
 
   if (task.budget.max_cost_usd !== null && !provider.capabilities.cost_budget) {
     throw new Error(

@@ -9,6 +9,7 @@ import { gitRepositoryRoot, gitWorkTreeRoot } from "../workspaces/git.ts";
 import {
   accessibleRealpath,
   ProjectTargetError,
+  SubfolderError,
   within,
 } from "../workspaces/workspace.ts";
 import {
@@ -47,10 +48,6 @@ export async function resolveHostProject(
   };
 }
 
-class ChatSubfolderError extends ProjectTargetError {
-  override name = "ChatSubfolderError";
-}
-
 /**
  * Approve the chat's Git root when the task targets it. Only transport
  * metadata can supply the chat directory, which may be a subfolder.
@@ -84,7 +81,7 @@ export async function autoRegisterChatProject(
     const checkout = await gitRepositoryRoot(actual).catch(() => undefined);
 
     if (checkout !== root) return;
-    throw new ChatSubfolderError(`Use the repository root ${root}`);
+    throw new SubfolderError(root);
   }
 
   // Task creation still checks access if automatic registration fails.
@@ -101,7 +98,7 @@ async function checkApprovalTarget(repository: string) {
 
     if (marker?.isFile() || marker?.isDirectory() || marker?.isSymbolicLink()) {
       if (folder === repository) return;
-      throw new ChatSubfolderError(`Use the repository root ${folder}`);
+      throw new SubfolderError(folder);
     }
 
     if (folder === dirname(folder)) break;
@@ -205,7 +202,7 @@ async function sessionTarget(
   }
 
   if (!within(folder, checkout)) {
-    throw new ChatSubfolderError(`Use the checkout root ${checkout}.`);
+    throw new SubfolderError(checkout);
   }
 
   if (checkout === folder) return checkout;
@@ -244,9 +241,7 @@ async function otherProject(c: Control, actual: string) {
     const checkout = await gitWorkTreeRoot(actual);
 
     if (checkout && checkout !== actual) {
-      throw new ChatSubfolderError(`Use the checkout root ${checkout}.`, {
-        cause: error,
-      });
+      throw new SubfolderError(checkout, { cause: error });
     }
 
     if (checkout && roots.some((row) => row.kind === "parent")) throw error;

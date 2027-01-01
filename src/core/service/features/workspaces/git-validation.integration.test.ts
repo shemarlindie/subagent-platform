@@ -23,7 +23,11 @@ import {
   gitState,
   gitWorkTreeRoot,
 } from "./git.ts";
-import { RepositoryNotApproved, Workspaces } from "./workspace.ts";
+import {
+  RepositoryNotApproved,
+  SubfolderError,
+  Workspaces,
+} from "./workspace.ts";
 
 vi.mock("node:fs/promises", { spy: true });
 
@@ -139,7 +143,7 @@ test("bounded validation preserves Git errors and canonical-root approval", asyn
 
   const child = join(directory, "child");
   await mkdir(child);
-  await assert.rejects(workspaces.repository(child), /Use repository root/);
+  await assert.rejects(workspaces.repository(child), SubfolderError);
 });
 
 test("the repository root is a real path even when Git prints another spelling", async () => {

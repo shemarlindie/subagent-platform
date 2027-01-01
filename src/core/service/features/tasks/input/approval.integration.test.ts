@@ -145,12 +145,12 @@ test("interruption invalidates pending permission IDs across continuation", asyn
   await until(() => !!store.get(task.id, "alice").pending_input);
   const oldId = pendingInput(store, task.id).id;
   await c.interrupt("alice", task.id);
-  assert.throws(() => c.input("alice", task.id, oldId, true), /stale/);
+  assert.throws(() => c.input("alice", task.id, oldId, true), /isn't waiting/);
   await c.send("alice", task.id, "Continue", "user");
   await until(() => !!store.get(task.id, "alice").pending_input);
   const currentId = pendingInput(store, task.id).id;
   assert.notEqual(currentId, oldId);
-  assert.throws(() => c.input("alice", task.id, oldId, true), /stale/);
+  assert.throws(() => c.input("alice", task.id, oldId, true), /isn't waiting/);
   c.input("alice", task.id, currentId, false);
   await until(() => store.get(task.id, "alice").status === "completed");
 

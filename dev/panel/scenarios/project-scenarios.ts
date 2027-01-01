@@ -249,23 +249,32 @@ function registerProject(
   options: PreviewOptions,
 ) {
   if (typeof path !== "string" || !path.startsWith("/")) {
-    throw new Error("Registration requires an absolute path");
+    throw new Error("Enter an absolute folder path.");
   }
 
   const repository = path.replace(/\/+$/, "") || "/";
+
   // A path with whitespace stands in for a missing folder.
-  if (/\s/.test(repository)) throw new Error("No Git repository at this path");
+  if (/\s/.test(repository)) {
+    throw new Error(
+      `${repository} doesn't exist. Check the path or restore the folder.`,
+    );
+  }
 
   const projects = projectsWith(options);
 
   // A folder inside a known repository is not its Git root.
-  if (
-    projects.some(
-      ({ repository: root, kind }) =>
-        kind === "repository" && repository.startsWith(`${root}/`),
-    )
-  ) {
-    throw new Error("Use repository root");
+  const outer = projects.find(
+    ({ repository: root, kind }) =>
+      kind === "repository" && repository.startsWith(`${root}/`),
+  );
+
+  if (outer) {
+    const root = outer.repository;
+
+    throw new Error(
+      `${repository} is inside the Git repository ${root}. Add ${root} instead.`,
+    );
   }
 
   const saved = projects.some(

@@ -148,7 +148,7 @@ export class Projects {
     { exact, name, authorize }: Registration = {},
   ) {
     if (!isAbsolute(path)) {
-      throw new Error("Registration requires an absolute path");
+      throw new Error("Enter an absolute folder path.");
     }
 
     const actual = await accessibleRealpath(path);

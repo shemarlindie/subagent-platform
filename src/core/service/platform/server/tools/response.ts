@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { groupAnswer } from "../../../../shared/projects/project-review.ts";
 import { projectManager } from "../../../features/projects/projects.ts";
+import { UNEXPECTED_ANSWER } from "../../../features/tasks/input/pending-input.ts";
 import { tool, type ToolContext } from "./definition.ts";
 
 const pair = groupAnswer.shape.requests.element;
@@ -82,7 +83,7 @@ export function responseTool(context: ToolContext) {
         throw new Error(
           task.project_review
             ? "Waiting for project approval."
-            : "Input request is stale or the type does not match.",
+            : UNEXPECTED_ANSWER,
         );
       }
 

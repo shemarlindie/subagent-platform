@@ -56,6 +56,7 @@ import { type Database } from "../../platform/database/database.ts";
 import { decodeStored } from "../../platform/database/decode.ts";
 import type { HostAdapter } from "../../platform/host/host-adapter.ts";
 import { activeRuntime } from "../../platform/wsl/windows-host.ts";
+import { providerUnavailable } from "../providers/registration.ts";
 import { userSettings } from "./schema.ts";
 
 type JsonSchema = Record<string, unknown> & {
@@ -356,7 +357,7 @@ export class Settings {
       provider !== undefined &&
       !this.providers().includes(scalarText(provider))
     ) {
-      throw new Error("Provider is not enabled");
+      throw new Error(providerUnavailable(scalarText(provider)));
     }
 
     // Synchronous read/merge/write preserves omitted fields across concurrent requests.
