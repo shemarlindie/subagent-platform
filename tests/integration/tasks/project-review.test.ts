@@ -1062,17 +1062,16 @@ test("the proxy accepts only a confirmed, current project decision", async (t) =
 
   expect((await client.callTool(call)).isError).toBe(true);
 
-  let asked = 0;
-
   client.setRequestHandler(ElicitRequestSchema, async () => {
     await ui("app_set_review_servers", { requests, servers: false });
 
-    return ++asked === 1 ? accept : { action: "decline" };
+    return accept;
   });
 
-  // The accepted decision changed, so the user is asked about the new one.
-  expect((await client.callTool(call)).isError).toBe(true);
-  expect(asked).toBe(2);
+  expect((await client.callTool(call)).content).toMatchObject([
+    { text: expect.stringMatching(/offered/) },
+  ]);
+
   expect(approvals()).toEqual([]);
 
   client.setRequestHandler(ElicitRequestSchema, async ({ params }) => {

@@ -1,8 +1,12 @@
+import { randomBytes } from "node:crypto";
+
 import {
   acceptedContent,
+  createRequestStateCodec,
   inputRequired,
   McpServer,
   type CallToolResult,
+  type InputRequiredResult,
   type ServerContext,
 } from "@modelcontextprotocol/server";
 import {
@@ -51,16 +55,56 @@ const confirmation = z.object({
   confirm: z.boolean().meta({ title: "Confirm this decision" }),
 });
 
-/** Asks the user in the host, which then repeats the call with their answer. */
-const requestConfirmation = (decision: string, message: string) =>
-  inputRequired({
+type Decision = Pick<z.infer<typeof confirmationRequired>, "next_step"> & {
+  answer: Record<string, unknown>;
+};
+
+/** Seals the decision the user sees, so their answer can't approve another. */
+const decisions = createRequestStateCodec<Decision>({ key: randomBytes(32) });
+
+/**
+ * Forwards an answer. When the decision is the user's, it asks them in the
+ * host, which repeats the call with what they said.
+ */
+async function respond(
+  forwardTool: ForwardTool,
+  args: Record<string, unknown>,
+  mcpReq: ServerContext["mcpReq"],
+): Promise<ToolReply | InputRequiredResult> {
+  const asked = mcpReq.requestState<Decision>();
+
+  if (asked) {
+    mcpReq.signal.throwIfAborted();
+
+    return acceptedContent(mcpReq.inputResponses, "decision", confirmation)
+      ?.confirm
+      ? forwardTool("app_respond", asked.answer, mcpReq)
+      : { error: "No confirmation received. " + asked.next_step };
+  }
+
+  const reply = await forwardTool("respond", args, mcpReq);
+
+  const pending =
+    "result" in reply
+      ? confirmationRequired.safeParse(reply.result).data
+      : undefined;
+
+  if (!pending) return reply;
+  const { message, answer } = pending.confirmation_required;
+
+  return inputRequired({
     inputRequests: {
-      [decision]: inputRequired.elicit({
+      decision: inputRequired.elicit({
         message,
         requestedSchema: confirmation,
       }),
     },
+    requestState: await decisions.mint({
+      answer: "type" in answer ? answer : { type: "project_review", ...answer },
+      next_step: pending.next_step,
+    }),
   });
+}
 
 function toolResult(d: AnyTool, reply: ToolReply): CallToolResult {
   if ("error" in reply) return toolError(reply);
@@ -242,6 +286,7 @@ export function runStdioProxy({
         instructions: host.instructions,
         capabilities: host.capabilities,
         extensions: tasks ? [tasks] : [],
+        requestState: decisions,
       },
     );
 
@@ -263,7 +308,7 @@ export function runStdioProxy({
             tasks &&
             declaresTasksExtension(ctx)
           ) {
-            const task = await tasks.create(ctx);
+            const task = await tasks.create(ctx, { ttlMs: null });
             const wait = waits.handle(task.taskId);
 
             // The chat can change during the wait, as with `/clear`.
@@ -280,37 +325,12 @@ export function runStdioProxy({
             return task;
           }
 
-          let reply = await forwardTool(tool, args, mcpReq);
+          const reply =
+            tool === "respond"
+              ? await respond(forwardTool, args, mcpReq)
+              : await forwardTool(tool, args, mcpReq);
 
-          const pending =
-            tool === "respond" && "result" in reply
-              ? confirmationRequired.safeParse(reply.result).data
-              : undefined;
-
-          if (pending) {
-            const { message, answer } = pending.confirmation_required;
-            const answers = mcpReq.inputResponses;
-            // The decision can change while the user answers. Ask again if so.
-            const decision = JSON.stringify(answer);
-
-            if (!answers?.[decision]) {
-              return requestConfirmation(decision, message);
-            }
-
-            if (!acceptedContent(answers, decision, confirmation)?.confirm) {
-              return toolError(
-                "No confirmation received. " + pending.next_step,
-              );
-            }
-
-            reply = await forwardTool(
-              "app_respond",
-              "type" in answer ? answer : { type: "project_review", ...answer },
-              mcpReq,
-            );
-          }
-
-          return toolResult(d, reply);
+          return "resultType" in reply ? reply : toolResult(d, reply);
         },
       );
     }

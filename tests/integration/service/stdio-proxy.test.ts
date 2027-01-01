@@ -349,9 +349,11 @@ async function modernClient(
   return async (method: string, params: object) => {
     const request = ++id;
 
-    const reply = new Promise<unknown>((done) => {
+    const reply = new Promise<unknown>((done, fail) => {
       transport.onmessage = (message) => {
-        if ("result" in message && message.id === request) done(message.result);
+        if (!("id" in message) || message.id !== request) return;
+        if ("result" in message) done(message.result);
+        if ("error" in message) fail(new Error(message.error.message));
       };
     });
 
@@ -373,83 +375,51 @@ async function modernClient(
   };
 }
 
-test.for([
-  {
-    outcome: "forwards an accepted",
-    answer: { action: "accept", content: { confirm: true } },
-    approved: true,
-  },
-  {
-    outcome: "refuses an unchecked",
-    answer: { action: "accept", content: { confirm: false } },
-    approved: false,
-  },
-  {
-    outcome: "refuses a cancelled",
-    answer: { action: "cancel" },
-    approved: false,
-  },
-])(
-  "the proxy $outcome project confirmation on MCP 2026-07-28",
-  async ({ answer, approved }, t) => {
-    const approvals: Promise<unknown>[] = [];
+test("MCP 2026-07-28 confirms a project decision by repeating the call", async (t) => {
+  const approvals: Promise<unknown>[] = [];
+  const decision = { type: "project_access", request_id: "1", approved: true };
 
-    const decision = {
-      type: "project_access",
-      request_id: "access",
-      approved: true,
+  const service = await stubService(t, (req, res) => {
+    if (req.url === "/health") return answerHealth(req, res);
+    if (req.url?.endsWith("/app_respond")) approvals.push(json(req));
+
+    const result = req.url?.endsWith("/respond") && {
+      confirmation_required: { message: "Allow /repo?", answer: decision },
+      next_step: "Use the panel.",
     };
 
-    const service = await stubService(t, (req, res) => {
-      if (req.url === "/health") return answerHealth(req, res);
+    res.end(JSON.stringify({ result: result || { projects: [] } }));
+  });
 
-      if (req.url?.endsWith("/app_respond")) {
-        approvals.push(json(req));
+  const request = await modernClient(t, service, { elicitation: { form: {} } });
+  const call = { name: "respond", arguments: decision };
 
-        return res.end(JSON.stringify({ result: { ok: true } }));
-      }
+  const confirm = async (answer: object) => {
+    const { inputRequests, requestState } = (await request(
+      "tools/call",
+      call,
+    )) as { inputRequests: object; requestState: string };
 
-      res.end(
-        JSON.stringify({
-          result: req.url?.endsWith("/respond")
-            ? {
-                confirmation_required: {
-                  message: "Allow /repo?",
-                  answer: decision,
-                },
-                next_step: "Use the panel.",
-              }
-            : { projects: [] },
-        }),
-      );
+    expect(inputRequests).toMatchObject({
+      decision: { params: { message: "Allow /repo?" } },
     });
 
-    const request = await modernClient(t, service, {
-      elicitation: { form: {} },
-    });
-
-    const call = { name: "respond", arguments: decision };
-
-    const { inputRequests } = (await request("tools/call", call)) as {
-      inputRequests: Record<string, unknown>;
-    };
-
-    expect(Object.values(inputRequests)).toMatchObject([
-      { params: { message: "Allow /repo?" } },
-    ]);
-
-    // The client repeats the call with the user's answer.
-    const result = await request("tools/call", {
+    return request("tools/call", {
       ...call,
-      inputResponses: Object.fromEntries(
-        Object.keys(inputRequests).map((key) => [key, answer]),
-      ),
+      requestState,
+      inputResponses: { decision: answer },
     });
+  };
 
-    expect(result).toMatchObject({ isError: !approved });
-    assert.deepEqual(await Promise.all(approvals), approved ? [decision] : []);
-  },
-);
+  expect(await confirm({ action: "cancel" })).toMatchObject({ isError: true });
+  assert.equal(approvals.length, 0);
+
+  expect(
+    await confirm({ action: "accept", content: { confirm: true } }),
+  ).toMatchObject({ isError: false });
+
+  assert.deepEqual(await Promise.all(approvals), [decision]);
+});
 
 test("Claude Code gets a wait as an MCP task that finishes once a task changes", async (t) => {
   const waits: Promise<unknown>[] = [];
