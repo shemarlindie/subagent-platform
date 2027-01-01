@@ -53,7 +53,7 @@ export function endLostTurn(
   }
 
   t.status = "interrupted";
-  t.error = "Service restarted; send a message to continue.";
+  t.error = "The service restarted and stopped this turn.";
 
   commitQueue(store, t, () => {
     finishSteers(t);

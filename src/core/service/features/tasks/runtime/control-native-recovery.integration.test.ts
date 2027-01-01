@@ -182,7 +182,6 @@ test.each([true, false])(
 
     try {
       await resumed.recover();
-      assert.equal(run.mock.calls.length, 1);
       assert.throws(() => resumed.resumeQueue("alice", task.id), /Resolve/);
 
       assert.throws(
@@ -190,7 +189,7 @@ test.each([true, false])(
         /Resolve/,
       );
 
-      const message_id = first.message_id;
+      const { message_id } = first;
 
       const call = (name: string, args: Record<string, unknown>) =>
         callTool(
@@ -210,12 +209,13 @@ test.each([true, false])(
 
       assert.equal(run.mock.calls.length, 1);
 
-      // The first decision stands, so a second can't deliver the message again.
-      for (const choice of [resend, !resend]) {
-        expect(
-          await call("resolve_steer_delivery", { message_id, resend: choice }),
-        ).toMatchObject({ resent: resend });
-      }
+      await call("resolve_steer_delivery", { message_id, resend });
+
+      // A late choice, such as one from the panel, can't deliver it twice.
+      await assert.rejects(
+        call("resolve_steer_delivery", { message_id, resend: true }),
+        /no longer awaiting/,
+      );
 
       await until(
         () => resumed.store.get(task.id, "alice").status === "completed",
@@ -608,7 +608,7 @@ test.each(["running", "published", "published with a paused queue"])(
 
     const saved = store.get(task.id, "alice");
     assert.equal(saved.status, "interrupted");
-    assert.equal(saved.error, "Service restarted; send a message to continue.");
+    assert.equal(saved.error, "The service restarted and stopped this turn.");
     assert.equal(saved.queue_paused, true);
 
     assert.deepEqual(

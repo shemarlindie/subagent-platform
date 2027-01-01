@@ -915,12 +915,9 @@ export class Control {
     return { task: t, restored };
   }
 
-  /** Sends an uncertain steer again or drops it. An earlier decision stands. */
+  /** Sends an uncertain steer again or drops it. */
   resolveSteer(owner: string, id: string, messageId: string, resend: boolean) {
     const t = this.executionTask(owner, id);
-    const decided = this.store.messages.resent(t.id, messageId);
-
-    if (decided !== undefined) return { task: t, resent: decided };
 
     commitQueue(this.store, t, () => {
       decideDelivery(this.store, t, messageId, resend);
@@ -928,7 +925,7 @@ export class Control {
       if (!followUpHeld(t)) this.advanceQueue(t);
     });
 
-    return { task: t, resent: resend };
+    return t;
   }
 
   /** Resumes a paused queue, unless its next turn couldn't run. */

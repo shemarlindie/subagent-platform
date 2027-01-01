@@ -31,7 +31,7 @@ export function rejectedSteer(store: Store, t: Task, id: string) {
   }
 }
 
-/** Resolve the first uncertain delivery after checking previous decisions. */
+/** Resolves the first uncertain delivery. A message already decided is refused. */
 export function decideDelivery(
   store: Store,
   t: Task,

@@ -90,17 +90,12 @@ export function agentQueueTools({ c, owner }: ToolContext) {
     }),
     resolve_steer_delivery: tool({
       description:
-        "Send the held_message in a task's attention again, or drop it, as the user chose. resent is the choice that stands, which the user may have made in the panel first. Tell them which message was sent again or dropped, then follow any attention that remains.",
+        "Send the held_message in a task's attention again, or drop it, as the user chose. Tell them which message it was. If attention remains, follow it, since nothing runs until then.",
       schema: queuedMessage.extend({ resend: z.boolean() }),
       run: (a) => {
-        const { task, resent } = c.resolveSteer(
-          owner,
-          a.task_id,
-          a.message_id,
-          a.resend,
-        );
+        const t = c.resolveSteer(owner, a.task_id, a.message_id, a.resend);
 
-        return { ...queueState(task), resent, ...heldAttention(c, task) };
+        return { ...queueState(t), ...heldAttention(c, t) };
       },
     }),
   };
