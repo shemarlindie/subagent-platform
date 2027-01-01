@@ -56,6 +56,7 @@ import { type Database } from "../../platform/database/database.ts";
 import { decodeStored } from "../../platform/database/decode.ts";
 import type { HostAdapter } from "../../platform/host/host-adapter.ts";
 import { activeRuntime } from "../../platform/wsl/windows-host.ts";
+import { unsupportedProvider } from "../providers/registration.ts";
 import { userSettings } from "./schema.ts";
 
 type JsonSchema = Record<string, unknown> & {
@@ -132,7 +133,7 @@ export class Settings {
 
   /** The values a new user starts with in a host, which resets restore. */
   defaults(host: SettingsHost): SettingsValues {
-    return settingsDefaults(this.enabledProvider(host.defaultProvider));
+    return settingsDefaults(this.supportedProvider(host.defaultProvider));
   }
 
   shared(owner: string): SharedSettings {
@@ -141,7 +142,7 @@ export class Settings {
     return shared;
   }
 
-  /** The settings in one host, with a provider that's still enabled. */
+  /** The settings in one host, with a provider the service runs. */
   values(owner: string, host: SettingsHost): SettingsValues {
     return this.inHost(this.saved(owner), host);
   }
@@ -155,16 +156,16 @@ export class Settings {
       hosts[host.id] ?? {},
     );
 
-    values.task.provider = this.enabledProvider(values.task.provider);
+    values.task.provider = this.supportedProvider(values.task.provider);
 
     return values;
   }
 
-  /** A saved provider can disappear when the service configuration changes. */
-  private enabledProvider(provider: string) {
-    const enabled = this.providers();
+  /** The provider, or the first one the service runs if it doesn't run this one. */
+  private supportedProvider(provider: string) {
+    const supported = this.providers();
 
-    return enabled.includes(provider) ? provider : enabled[0];
+    return supported.includes(provider) ? provider : supported[0];
   }
 
   private saved(owner: string): StoredSettings {
@@ -352,11 +353,8 @@ export class Settings {
 
     const provider = settingAt(set, "task.provider");
 
-    if (
-      provider !== undefined &&
-      !this.providers().includes(scalarText(provider))
-    ) {
-      throw new Error("Provider is not enabled");
+    if (typeof provider === "string" && !this.providers().includes(provider)) {
+      throw new Error(unsupportedProvider(provider, this.providers()));
     }
 
     // Synchronous read/merge/write preserves omitted fields across concurrent requests.

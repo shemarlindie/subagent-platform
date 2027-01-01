@@ -4,6 +4,7 @@ import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import { speedSchema } from "../../../../shared/providers/speed.ts";
 import { deletionPrompt } from "../../../features/tasks/input/deletion-prompt.ts";
 import type { Control } from "../../../features/tasks/runtime/control.ts";
+import { setTasksRead } from "../../../features/tasks/storage/task-read-state.ts";
 import {
   deletionConfirmation,
   missingRepositories,
@@ -19,9 +20,99 @@ const archivedOnly = z
   .optional()
   .describe("Refuse if any of task_ids is no longer archived.");
 
-/** The agent's tools for a task's speed, archive state, and deletion. */
 export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
   return {
+    rename_task: tool({
+      title: "Rename task",
+      description:
+        "Change a task's display title when the user asks. Its branch and folder keep their names.",
+      schema: taskId.extend({ title: z.string().trim().min(1).max(200) }),
+      run: (a) => {
+        const { id, title, updated_at } = c.rename(owner, a.task_id, a.title);
+
+        return { id, title, updated_at };
+      },
+    }),
+    set_task_pins: tool({
+      title: "Pin, move, or unpin tasks",
+      description:
+        "Pin, move or unpin tasks in the user's task list. Put all the changes in one call, which applies them in turn. First read each pin_position from list_tasks with mode compact, pinned true and conversation_id null, since the user and other chats change the same list. Send only the tasks the user asked to move. The others shift to make room. Archived tasks can't be pinned and come back in skipped.",
+      schema: z.strictObject({
+        pins: z
+          .array(
+            z.union([
+              taskId.extend({
+                pinned: z.literal(true),
+                index: z
+                  .number()
+                  .int()
+                  .nonnegative()
+                  .describe(
+                    "The task's final place in the pinned list, counted without its old place. 0 is the top, and 1000 puts it last. For example, to move the task at 1 down to just above the one at 4, use 3, and to just below it, use 4.",
+                  ),
+              }),
+              taskId.extend({ pinned: z.literal(false) }),
+            ]),
+          )
+          .min(1)
+          .max(1000),
+      }),
+      run: (a) => c.pins.setPins(owner, a.pins),
+    }),
+    set_tasks_read: tool({
+      title: "Mark tasks read or unread",
+      description:
+        "Mark tasks read or unread for the user, only when they ask. Reading a task yourself doesn't mark it read. Deleted tasks come back in skipped.",
+      schema: z.strictObject({
+        changes: z
+          .array(
+            z.union([
+              taskId.extend({
+                read: z.literal(true),
+                event_id: z
+                  .number()
+                  .int()
+                  .nonnegative()
+                  .describe(
+                    "The last event to count as read: last_activity from list_tasks with mode compact, or next_cursor from list_messages.",
+                  ),
+              }),
+              taskId.extend({
+                read: z.literal(false),
+                event_id: z
+                  .number()
+                  .int()
+                  .positive()
+                  .optional()
+                  .describe(
+                    "The first unread message, to keep earlier ones read.",
+                  ),
+              }),
+            ]),
+          )
+          .min(1)
+          .max(1000),
+      }),
+      run: (a) => {
+        const result = setTasksRead(c.store, owner, a.changes);
+
+        const stillUnread = a.changes.some(
+          ({ task_id, read }) =>
+            read &&
+            result.tasks.some(
+              (task) => task.task_id === task_id && task.unread,
+            ),
+        );
+
+        return {
+          ...result,
+          ...(stillUnread && {
+            next_step:
+              "Any task marked read that is still unread has later activity the user hasn't seen. Leave it unread and tell them.",
+          }),
+        };
+      },
+    }),
     set_task_speed: tool({
       title: "Change task speed",
       description:
@@ -61,83 +152,8 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
   };
 }
 
-/**
- * App-only tools for how the user keeps tasks: titles, read state, pins and
- * deletion.
- */
-export function taskLifecycleTools(c: Control, owner: string) {
+export function taskDeletionTools(c: Control, owner: string) {
   return {
-    app_rename_task: tool({
-      title: "Rename task",
-      description: "User interface only: change a task's display title.",
-      schema: taskId.extend({ title: z.string().trim().min(1).max(200) }),
-      run: (a) => c.rename(owner, a.task_id, a.title),
-    }),
-    app_set_task_read: tool({
-      title: "Mark task read or unread",
-      description:
-        "User interface only: record whether the user has read a task's replies, outcomes and requests. read true records them read through event through, the newest event the panel has shown, or through the task's newest event without it. read false marks the task unread until the user next sees it. Returns whether the task is still unread, and through, the newest event the user has read.",
-      schema: taskId.extend({
-        read: z.boolean(),
-        through: z.number().int().nonnegative().optional(),
-      }),
-      run: (a) => {
-        const t = c.store.get(a.task_id, owner);
-
-        if (a.read) c.store.markRead(t, a.through);
-        else c.store.markUnread(t);
-
-        return c.store.readState(t.id);
-      },
-    }),
-    app_mark_task_unread_from: tool({
-      title: "Mark task unread from a message",
-      description:
-        "User interface only: mark a task unread from event event_id on, so the replies, outcomes and requests from that event are new while earlier events stay read. Returns whether the task is still unread, and through, the newest event the user has read.",
-      schema: taskId.extend({ event_id: z.number().int().positive() }),
-      run: (a) => {
-        const t = c.store.get(a.task_id, owner);
-
-        c.store.markUnreadFrom(t, a.event_id);
-
-        return c.store.readState(t.id);
-      },
-    }),
-    app_mark_tasks_read: tool({
-      title: "Mark tasks read",
-      description:
-        "User interface only: record that the user has read every reply, outcome and request of these tasks so far.",
-      schema: z.strictObject({
-        task_ids: taskIds,
-      }),
-      run: (a) => {
-        const marked = a.task_ids.map((id) => c.store.get(id, owner));
-
-        c.store.transaction(() => {
-          for (const t of marked) c.store.markRead(t);
-        });
-
-        return { task_ids: marked.map((t) => t.id) };
-      },
-    }),
-    app_set_task_pins: tool({
-      title: "Pin, move, or unpin tasks",
-      description:
-        "User interface only: pin, move or unpin tasks in the panel's Pinned group, applying each change in turn. pinned: true pins the task or moves it just before the pinned task named by before, or last without one. pinned: false unpins it. Pinning skips archived tasks. Returns task_ids, the tasks changed, and skipped.",
-      schema: z.strictObject({
-        pins: z
-          .array(
-            z.strictObject({
-              task_id: z.string(),
-              pinned: z.boolean(),
-              before: z.string().optional(),
-            }),
-          )
-          .min(1)
-          .max(1000),
-      }),
-      run: (a) => c.pins.setPins(owner, a.pins),
-    }),
     app_preview_task_deletion: tool({
       title: "Preview task deletion",
       readOnly: true,

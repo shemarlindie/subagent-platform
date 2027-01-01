@@ -13,6 +13,7 @@ import type {
 } from "../../../../shared/providers/types.ts";
 import { Projects } from "../../projects/projects.ts";
 import type { Provider } from "../../providers/types.ts";
+import { RepositoryNotApproved } from "../../workspaces/workspace.ts";
 import {
   input,
   pendingInput,
@@ -175,11 +176,14 @@ test("a removed project's folder isn't read for a task's commands or speeds", as
   await until(() => store.get(id, "alice").status === "completed");
 
   c.projects = new Projects(store.database, c.workspaces);
-  const removed = /outside allowed roots/;
+  await assert.rejects(c.commands("alice", id), RepositoryNotApproved);
 
-  await assert.rejects(c.commands("alice", id), removed);
-  await assert.rejects(c.send("alice", id, "/review", "user"), removed);
-  await assert.rejects(c.setSpeed("alice", id, "fast"), removed);
+  await assert.rejects(
+    c.send("alice", id, "/review", "user"),
+    RepositoryNotApproved,
+  );
+
+  await assert.rejects(c.setSpeed("alice", id, "fast"), RepositoryNotApproved);
   assert.equal(read.mock.calls.length, 0);
 
   await c.setSpeed("alice", id, "standard");
@@ -524,7 +528,10 @@ test("unsupported budgets and providers fail before task persistence, and an exp
 
   for (const [args, error] of [
     [{ ...input(repo), budget: { max_tokens: 100 } }, /token budgets/],
-    [{ ...input(repo), provider: "claude" }, /not enabled/],
+    [
+      { ...input(repo), provider: "claude" },
+      /claude is not a supported provider\. Available ones are fixture\./,
+    ],
     [
       {
         ...input(repo),
@@ -585,9 +592,9 @@ test("a turn queued before its project is removed fails instead of running", asy
 
   await until(() => store.get(queued.id, "owner").status === "failed");
 
-  assert.match(
-    store.get(queued.id, "owner").error ?? "",
-    /outside allowed roots/,
+  assert.equal(
+    store.get(queued.id, "owner").error,
+    new RepositoryNotApproved(repository).message,
   );
 
   assert.equal(store.get(queued.id, "owner").workspace, undefined);
@@ -888,7 +895,7 @@ test("bare models use only a unique cached catalog outside the project", async (
 
   await assert.rejects(
     c.start("alice", { ...request, repository: join(repo, "..") }, testHost),
-    /outside allowed roots/,
+    RepositoryNotApproved,
   );
 
   assert.equal(check.mock.calls.length, 0);

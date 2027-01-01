@@ -109,7 +109,7 @@ test("browsing a folder fills the project draft without granting access", async 
 
 test("project registration errors preserve the draft and do not change the selected project", async (t) => {
   const { controller, transport, user, dialog } = await openAddProject(t, {
-    registerError: "Use repository root",
+    registerError: "Registration failed",
   });
 
   await pasteText(
@@ -119,7 +119,7 @@ test("project registration errors preserve the draft and do not change the selec
   );
 
   await user.click(dialog.getByRole("button", { name: "Add project" }));
-  await screen.findByText("Use repository root");
+  await screen.findByText("Registration failed");
 
   assert.equal(
     dialog.getByLabelText<HTMLInputElement>("Folder path").value,

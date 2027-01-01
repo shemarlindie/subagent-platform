@@ -5,7 +5,11 @@ import { test } from "vitest";
 import { chatItems } from "../../../../shared/tasks/conversation/chat.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import { Attachments } from "../../attachments/attachments.ts";
-import { storageTask, testStore } from "../storage/store-test-harness.ts";
+import {
+  markUnread,
+  storageTask,
+  testStore,
+} from "../storage/store-test-harness.ts";
 import type { Store } from "../storage/store.ts";
 import { TaskFolders } from "../storage/task-folders.ts";
 import { chatRead } from "./chat-read.ts";
@@ -310,7 +314,7 @@ test("reads short of the latest keep newer items back until they ask for a page 
 
   // Unread from the first turn, a first read keeps later turns back unless it
   // asks for the latest page.
-  store.markUnreadFrom(task, all[1]?.event_id ?? 0);
+  markUnread(store, task, all[1]?.event_id ?? 0);
   assert.equal(chatRead(store, attachments, task, { after: 0 }).newer, true);
   const latest = chatRead(store, attachments, task, { after: 0, latest: true });
   assert.equal(latest.items.at(-1)?.id, all.at(-1)?.id);

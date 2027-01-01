@@ -141,6 +141,8 @@ export class DeletionSelection {
       typeof this.scope === "string",
     );
 
+    // Close the gap its pin would leave in the order.
+    c.pins.setPins(task.owner, [{ task_id: id, pinned: false }]);
     c.store.delete(id, task.owner, () => this.deleted.push(id));
   }
 

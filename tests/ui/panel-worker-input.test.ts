@@ -108,11 +108,11 @@ test("a question without options answers in a text box and shows send failures i
   await act(() => controller.selection.select("one"));
 
   transport.handlers.respond = async () => {
-    throw new Error("Input request is stale");
+    throw new Error("Answer rejected");
   };
 
   await user.click(await screen.findByRole("button", { name: "Respond" }));
-  await screen.findByText("Input request is stale");
+  await screen.findByText("Answer rejected");
   delete transport.handlers.respond;
   await user.click(screen.getByRole("button", { name: "Respond" }));
 

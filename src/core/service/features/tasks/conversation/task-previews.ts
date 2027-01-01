@@ -24,9 +24,7 @@ export function conversationPreviews(
   const previews = rows.map((row) => {
     const task = page.get(row.id);
 
-    if (task) {
-      return taskPreview({ ...task, last_activity: row.last_activity });
-    }
+    if (task) return taskPreview(task);
 
     return taskPreview({
       ...row,

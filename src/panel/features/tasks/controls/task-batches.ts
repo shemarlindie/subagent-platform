@@ -34,7 +34,10 @@ export class TaskChangeError extends Error {
 }
 
 /** A queued change starts with the latest listed rows, keeping off-page targets. */
-export function currentTasks(targets: Task[], listed: Task[]) {
+export function currentTasks<T extends Pick<Task, "id">>(
+  targets: T[],
+  listed: T[],
+) {
   const current = new Map(listed.map((task) => [task.id, task]));
 
   return targets.map((task) => current.get(task.id) ?? task);

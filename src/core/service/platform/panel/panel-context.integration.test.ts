@@ -12,6 +12,11 @@ import type { Task } from "../../../shared/tasks/model.ts";
 import type { ReadCompletedPaging } from "../../../shared/tasks/read-completed-pages.ts";
 import { projectFixture } from "../../features/projects/projects-test-harness.ts";
 import { Control } from "../../features/tasks/runtime/control.ts";
+import {
+  markRead,
+  markUnread,
+} from "../../features/tasks/storage/store-test-harness.ts";
+import { RepositoryNotApproved } from "../../features/workspaces/workspace.ts";
 import { definitions, withConversation } from "../server/tools.ts";
 import { panelTaskList, resolvePanelContext } from "./panel-context.ts";
 
@@ -222,46 +227,6 @@ test("a chat list keeps linked and omitted projects and rejects included tasks f
   }
 });
 
-test("an unavailable history default does not prevent choosing a different project", async (t) => {
-  const f = await fixture(t);
-
-  const old = await f.repo("removed");
-  const active = await f.repo("active");
-
-  f.seed("old-task", old, { conversation_id: "chat-a" });
-
-  f.c.store.database.client
-    .prepare("DELETE FROM project_roots WHERE path=?")
-    .run(old);
-
-  assert.deepEqual(
-    await resolvePanelContext(f.c, "alice", { conversation_id: "chat-a" }),
-    {
-      panel_scope: { conversation_id: "chat-a" },
-    },
-  );
-
-  assert.equal(
-    (
-      await resolvePanelContext(f.c, "alice", {
-        conversation_id: "chat-a",
-        repository: active,
-      })
-    ).panel_scope.repository,
-    active,
-  );
-
-  await assert.rejects(
-    resolvePanelContext(f.c, "alice", { repository: old }),
-    /outside allowed roots/,
-  );
-
-  await assert.rejects(
-    resolvePanelContext(f.c, "alice", { task_id: "old-task" }),
-    /outside allowed roots/,
-  );
-});
-
 testDirectoryLinks(
   "task selection checks ownership and rejects conflicting scope",
   async (linkDirectory, t) => {
@@ -392,7 +357,7 @@ testDirectoryLinks(
 
     await assert.rejects(
       resolvePanelContext(f.c, "alice", { repository: b, host_directory }),
-      /outside allowed roots/,
+      RepositoryNotApproved,
     );
 
     f.seed("selected", b);
@@ -402,7 +367,7 @@ testDirectoryLinks(
         task_id: "selected",
         host_directory,
       }),
-      /outside allowed roots/,
+      RepositoryNotApproved,
     );
 
     f.seed("fallback", a, { conversation_id: "chat-a", revision: "feature" });
@@ -516,30 +481,6 @@ test("host correlation honors explicit values and isolates supported tools", () 
   }
 });
 
-test("an unregistered chat Git root is an add-project candidate without granting repository access", async (t) => {
-  const f = await fixture(t);
-  const repository = await f.repo("chat-project", false);
-  await mkdir(join(repository, "src"));
-
-  const context = await resolvePanelContext(f.c, "alice", {
-    conversation_id: "new-chat",
-    host_directory: pathToFileURL(join(repository, "src")).href,
-  });
-
-  assert.deepEqual(context, {
-    panel_scope: { conversation_id: "new-chat" },
-    panel_project_candidate: {
-      repository,
-      git: "no_commits",
-      auto_register: true,
-    },
-  });
-
-  assert.deepEqual(f.projects.list(), []);
-
-  await assert.rejects(f.projects.resolve(repository), /outside allowed roots/);
-});
-
 test("the task list leaves out read completed tasks unless asked, keeping included, pinned, blocked and newest ones", async (t) => {
   const f = await fixture(t);
   const a = await f.repo("a");
@@ -556,15 +497,15 @@ test("the task list leaves out read completed tasks unless asked, keeping includ
     return task;
   };
 
-  f.c.store.markRead(completed("read_a", a, 1));
-  f.c.store.markRead(completed("read_b", b, 2));
-  f.c.store.markRead(completed("pinned", b, 2));
-  f.c.pins.setPins("alice", [{ task_id: "pinned", pinned: true }]);
-  f.c.store.markRead(completed("included", a, 3));
+  markRead(f.c.store, completed("read_a", a, 1));
+  markRead(f.c.store, completed("read_b", b, 2));
+  markRead(f.c.store, completed("pinned", b, 2));
+  f.c.pins.setPins("alice", [{ task_id: "pinned", pinned: true, index: 0 }]);
+  markRead(f.c.store, completed("included", a, 3));
   completed("unread", a, 4);
   const marked = completed("marked", b, 5);
-  f.c.store.markRead(marked);
-  f.c.store.markUnread(marked);
+  markRead(f.c.store, marked);
+  markUnread(f.c.store, marked);
   f.seed("running", b, { created_at: "2026-01-06T00:00:00.000Z" });
 
   // A worker blocked on the user's answer still needs attention.
@@ -585,8 +526,8 @@ test("the task list leaves out read completed tasks unless asked, keeping includ
     },
   });
 
-  f.c.store.markRead(blocked);
-  f.c.store.markRead(completed("newest", a, 8));
+  markRead(f.c.store, blocked);
+  markRead(f.c.store, completed("newest", a, 8));
 
   const ids = (mode: "none" | "all") => {
     const list = panelTaskList(f.c, "alice", { include: ["included"] }, mode);

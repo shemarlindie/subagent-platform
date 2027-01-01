@@ -60,15 +60,33 @@ export class ProjectTargetError extends Error {
   override name = "ProjectTargetError";
 }
 
+/** A folder inside a Git repository, where a task needs the repository's root. */
+export class SubfolderError extends ProjectTargetError {
+  override name = "SubfolderError";
+
+  constructor(root: string) {
+    super(
+      `This folder is inside the Git repository ${root}. Use ${root} instead.`,
+    );
+  }
+}
+
+const notApproved = {
+  project:
+    "This project was removed or hasn't been approved. Add it to continue.",
+  folderWithoutGit:
+    "This folder isn't a Git repository, so the added parent folder does not cover it. Add it separately to continue.",
+};
+
 /** The access check found no grant for this canonical destination. */
 export class RepositoryNotApproved extends ProjectTargetError {
   override name = "RepositoryNotApproved";
 
   constructor(
     readonly repository: string,
-    message = "Repository outside allowed roots",
+    reason: keyof typeof notApproved = "project",
   ) {
-    super(message);
+    super(notApproved[reason]);
   }
 }
 
@@ -77,17 +95,28 @@ export class RepositoryNotApproved extends ProjectTargetError {
  * and file permissions both surface here, so the user learns what to change.
  */
 export async function accessibleRealpath(path: string) {
+  if (!isAbsolute(path)) {
+    throw new ProjectTargetError("Use an absolute folder path.");
+  }
+
   try {
     const actual = await realpath(path);
 
     if (!(await stat(actual)).isDirectory()) {
-      throw new ProjectTargetError("Project root must be a directory");
+      throw new ProjectTargetError(`${path} isn't a folder.`);
     }
 
     await (await opendir(actual)).close();
 
     return actual;
   } catch (error) {
+    if (isMissingPathError(error)) {
+      throw new ProjectTargetError(
+        `${path} doesn't exist. Check the path or restore the folder.`,
+        { cause: error },
+      );
+    }
+
     const code = (error as NodeJS.ErrnoException).code;
 
     if (code === "EPERM" || code === "EACCES") {
@@ -196,13 +225,10 @@ export class Workspaces {
     const root = await gitWorkTreeRoot(actual);
 
     if (!root && !registered) {
-      throw new RepositoryNotApproved(
-        actual,
-        "A parent approval only covers Git repositories.",
-      );
+      throw new RepositoryNotApproved(actual, "folderWithoutGit");
     }
 
-    if (root && root !== actual) throw new Error("Use repository root");
+    if (root && root !== actual) throw new SubfolderError(root);
 
     return { repository: actual, inheritedFrom };
   }
@@ -280,7 +306,12 @@ export class Workspaces {
               "--verify",
               "--end-of-options",
               `${t.revision}^{commit}`,
-            ])
+            ]).catch((cause: unknown) => {
+              throw new Error(
+                `Git can't find a commit for ${t.revision} in this project. Check the branch or commit name.`,
+                { cause },
+              );
+            })
           ).trim()
         : undefined;
 

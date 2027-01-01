@@ -9,6 +9,10 @@ import {
   panelSettingsDefaults,
   settingsDefaults,
 } from "../../../core/shared/settings/settings-schema.ts";
+import type {
+  ReadChange,
+  ReadResult,
+} from "../../../core/shared/tasks/conversation/unread.ts";
 import { decodePanelToolResult } from "../../transports/event-decoding.ts";
 import { Controller } from "./controller.ts";
 import type {
@@ -100,6 +104,16 @@ type Poll = {
   wait_id?: string;
   replaces?: string;
 };
+
+/** The service's answer to `set_tasks_read` when nothing newer has arrived. */
+export const readResult = (args: Record<string, unknown>): ReadResult => ({
+  tasks: (args.changes as ReadChange[]).map(({ task_id, read, event_id }) => ({
+    task_id,
+    unread: !read,
+    through: read ? event_id : (event_id ?? 1) - 1,
+  })),
+  skipped: [],
+});
 
 export class FakeTransport implements Transport {
   embedded = true;

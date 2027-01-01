@@ -41,40 +41,39 @@ export class PinActions {
   /** Pins tasks above the other pinned tasks, in the order given, or unpins them. */
   setPinned(tasks: Task[], pin: boolean) {
     return this.change(pin ? "Pinned" : "Unpinned", !pin, (listed) => {
-      const order = pinOrder(listed);
-
       const changing = currentTasks(tasks, listed).filter(
-        (task) => order.includes(task.id) !== pin,
+        (task) => isPinned(task) !== pin,
       );
 
-      const ids = changing.map((task) => task.id);
-      const unpin = ids.map((task_id) => ({ task_id, pinned: false }));
+      const unpin = changing.map(({ id }): TaskPin => ({
+        task_id: id,
+        pinned: false,
+      }));
 
       if (!pin) {
-        return { tasks: changing, redo: unpin, undo: restorePins(order, ids) };
+        return { tasks: changing, redo: unpin, undo: restorePins(changing) };
       }
 
-      // Each goes before the first pinned task, so they keep their order.
-      const top = ids.map((task_id) => ({
-        task_id,
+      const top = changing.map(({ id }, index): TaskPin => ({
+        task_id: id,
         pinned: true,
-        before: order[0],
+        index,
       }));
 
       return { tasks: changing, redo: top, undo: unpin };
     });
   }
 
-  /** Moves a pinned task just before the pinned task `before`, or last. */
-  move(id: string, before?: string) {
+  /** Moves a pinned task to `index` among all the pins. */
+  move(id: string, index: number) {
     return this.change("Moved", false, (listed) => {
       // An earlier pin may have rolled back while the move was queued.
       const tasks = listed.filter((task) => task.id === id && isPinned(task));
 
       return {
         tasks,
-        redo: tasks.map(({ id }) => ({ task_id: id, pinned: true, before })),
-        undo: restorePins(pinOrder(listed), [id]),
+        redo: tasks.map(({ id }) => ({ task_id: id, pinned: true, index })),
+        undo: restorePins(tasks),
       };
     });
   }
@@ -138,7 +137,7 @@ export class PinActions {
     this.context.patch({ tasks: this.settle(this.context.snapshot().tasks) });
 
     const { changed, failure } = await settleTaskBatches(pins, (batch) =>
-      this.context.tool<PinResult>("app_set_task_pins", { pins: batch }),
+      this.context.tool<PinResult>("set_task_pins", { pins: batch }),
     );
 
     const { order } = this.pending;

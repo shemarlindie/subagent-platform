@@ -15,6 +15,7 @@ import { RATE_LIMIT_WAIT } from "../../../shared/tasks/task-status.ts";
 import type { WrapUp } from "../../../shared/tasks/wrap-up-contract.ts";
 import type { waitForTasks } from "../../features/tasks/conversation/task-wait.ts";
 import { Control } from "../../features/tasks/runtime/control.ts";
+import { markRead } from "../../features/tasks/storage/store-test-harness.ts";
 import { Store } from "../../features/tasks/storage/store.ts";
 import { Workspaces } from "../../features/workspaces/workspace.ts";
 import { callTool } from "./tools.ts";
@@ -89,6 +90,7 @@ test("message reads clear the updates they return", async (context) => {
 
   await parent("list_messages", { task_id: t.id, after: first.id });
   expect(await ids()).toEqual([]);
+  expect(store.readState(t.id)).toEqual({ unread: true, through: 0 });
 });
 
 test("pending updates cover replies, failures, budget stops and routed requests", async (context) => {
@@ -225,7 +227,7 @@ test("the attention summary lists a chat's waits and unread news, and marks noth
   // The user has read this one, and only the agent hasn't.
   const read = save("read-by-user");
   reply(read);
-  store.markRead(read);
+  markRead(store, read);
 
   // A new turn moved past this ask.
   reply(save("answered", { status: "running", turn: 2 }), blocked);
@@ -238,14 +240,14 @@ test("the attention summary lists a chat's waits and unread news, and marks noth
 
   // Stopped before the worker got the message, which only a retry sends.
   const unsent = save("unsent", { status: "interrupted", retry_pending: true });
-  store.markRead(unsent);
+  markRead(store, unsent);
 
   save("failed", { status: "failed", error: "Crashed" });
 
   // Reading an ask doesn't answer it.
   const asked = save("asked");
   reply(asked, blocked);
-  store.markRead(asked);
+  markRead(store, asked);
 
   save("permission", {
     status: "waiting",

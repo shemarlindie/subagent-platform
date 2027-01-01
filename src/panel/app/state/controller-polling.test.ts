@@ -4,7 +4,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 
 import { panelSettingsDefaults } from "../../../core/shared/settings/settings-schema.ts";
 import type { ArchiveResult } from "../../../core/shared/tasks/archive.ts";
-import type { ReadState } from "../../../core/shared/tasks/conversation/unread.ts";
+import type { ReadResult } from "../../../core/shared/tasks/conversation/unread.ts";
 import type { PinResult } from "../../../core/shared/tasks/pins.ts";
 import {
   claudeWorker,
@@ -558,7 +558,7 @@ test("manual unread stays visible as the worker advances and a pre-save list arr
   transport.tasks = [running];
   await controller.start();
   const unread = transitions(controller, (tasks) => Boolean(tasks[0]?.unread));
-  const write = transport.holdNext<ReadState>("app_set_task_read");
+  const write = transport.holdNext<ReadResult>("set_tasks_read");
   const change = controller.taskActions.unread.markUnread(running);
   await write.started;
   expect(unread.at(-1)).toBe(true);
@@ -570,7 +570,12 @@ test("manual unread stays visible as the worker advances and a pre-save list arr
 
   const deliver = await holdList(controller, transport);
   transport.tasks = [{ ...updated, unread: true, read_through: 7 }];
-  write.resolve({ unread: true, through: 7 });
+
+  write.resolve({
+    tasks: [{ task_id: running.id, unread: true, through: 7 }],
+    skipped: [],
+  });
+
   await change;
   await deliver();
 
@@ -699,7 +704,7 @@ test("a failed refresh reports the read error and leaves a saved rename reversib
       throw new Error("List unavailable");
     }
 
-    if (name !== "app_rename_task") return;
+    if (name !== "rename_task") return;
     titles.push(args.title);
 
     return { ...original, title: args.title, updated_at: "1" };
@@ -718,7 +723,7 @@ async function holdPinChange(target: Task, pin: boolean) {
   transport.tasks = [target];
   await controller.start();
 
-  const write = transport.holdNext<PinResult>("app_set_task_pins");
+  const write = transport.holdNext<PinResult>("set_task_pins");
   const change = controller.taskActions.pins.setPinned([target], pin);
   await write.started;
 

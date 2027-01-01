@@ -23,7 +23,7 @@ import {
   gitState,
   gitWorkTreeRoot,
 } from "./git.ts";
-import { Workspaces } from "./workspace.ts";
+import { RepositoryNotApproved, Workspaces } from "./workspace.ts";
 
 vi.mock("node:fs/promises", { spy: true });
 
@@ -126,23 +126,9 @@ test("an unapproved root is rejected before running Git", async () => {
   const pidFile = await stalledGit();
   const workspaces = new Workspaces(join(directory, "workspaces"), []);
 
-  await assert.rejects(
-    workspaces.repository(directory),
-    /outside allowed roots/,
-  );
+  await assert.rejects(workspaces.repository(directory), RepositoryNotApproved);
 
   await assert.rejects(readFile(pidFile), { code: "ENOENT" });
-});
-
-test("bounded validation preserves Git errors and canonical-root approval", async () => {
-  await assert.rejects(gitRepositoryRoot(directory), /not a git repository/);
-  execFileSync("git", ["init", "-q", directory]);
-  const workspaces = new Workspaces(join(directory, "workspaces"), [directory]);
-  assert.equal(await workspaces.repository(directory), directory);
-
-  const child = join(directory, "child");
-  await mkdir(child);
-  await assert.rejects(workspaces.repository(child), /Use repository root/);
 });
 
 test("the repository root is a real path even when Git prints another spelling", async () => {

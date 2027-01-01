@@ -14,3 +14,17 @@ export const READ_EVENTS = [
 
 /** Whether a task has something unread, and the newest event the user had read. */
 export type ReadState = { unread: boolean; through: number };
+
+/**
+ * Marks a task read through an event, or unread. Unread from an event leaves
+ * earlier ones read. Without one, the read point stays.
+ */
+export type ReadChange =
+  | { task_id: string; read: true; event_id: number }
+  | { task_id: string; read: false; event_id?: number };
+
+/** What the user has now read of each changed task, and the tasks not found. */
+export type ReadResult = {
+  tasks: (ReadState & { task_id: string })[];
+  skipped: string[];
+};

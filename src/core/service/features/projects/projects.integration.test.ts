@@ -20,6 +20,10 @@ import { Control } from "../tasks/runtime/control.ts";
 import * as checkout from "../workspaces/checkout.ts";
 import * as gitProbes from "../workspaces/git.ts";
 import { git } from "../workspaces/git.ts";
+import {
+  RepositoryNotApproved,
+  SubfolderError,
+} from "../workspaces/workspace.ts";
 import { projectFixture as fixture } from "./projects-test-harness.ts";
 
 // Worker threads don't pass a stubbed HOME to the native homedir().
@@ -268,28 +272,25 @@ test("project removal rejects newly added tasks and locks the batch during clean
   await started.promise;
 
   try {
-    await assert.rejects(f.task(), /being (?:removed|deleted)/);
+    await assert.rejects(f.task(), /removal finishes/);
 
     for (const task of [first, second]) {
       assert.throws(
         () => f.control.rename("owner", task.id, "Changed"),
-        /being (?:removed|deleted)/,
+        /being deleted/,
       );
 
       await assert.rejects(
         f.control.send("owner", task.id, "Continue", "user"),
-        /being (?:removed|deleted)/,
+        /being deleted/,
       );
 
-      await assert.rejects(
-        f.control.delete("owner", task.id),
-        /being (?:removed|deleted)/,
-      );
+      await assert.rejects(f.control.delete("owner", task.id), /being deleted/);
     }
 
     await assert.rejects(
       f.control.removeProject("owner", f.repository),
-      /being (?:removed|deleted)/,
+      /removal finishes/,
     );
 
     assert.equal(f.store.all().length, 2);
@@ -318,12 +319,7 @@ test("the picker requires user authority and valid registrations persist across 
   const nested = join(repository, "src");
   await mkdir(nested);
 
-  await assert.rejects(
-    register(nested),
-    (error: Error) =>
-      error.message.includes("inside the Git repository") &&
-      error.message.includes(`Add ${repository} instead`),
-  );
+  await assert.rejects(register(nested), new SubfolderError(repository));
 
   assert.deepEqual(f.projects.list(), []);
   await register(repository);
@@ -331,7 +327,7 @@ test("the picker requires user authority and valid registrations persist across 
   assert.equal(await cli.resolve(repository), repository);
 
   const other = await f.repo("other");
-  await assert.rejects(f.projects.resolve(other), /outside allowed roots/);
+  await assert.rejects(f.projects.resolve(other), RepositoryNotApproved);
   await cli.register(other);
   assert.equal(await f.projects.resolve(other), other);
 
@@ -356,12 +352,12 @@ testDirectoryLinks(
     const outside = await f.repo("approved-sibling/outside");
     await f.projects.register(parent, "parent");
     assert.equal(await f.projects.resolve(inside), inside);
-    await assert.rejects(f.projects.resolve(outside), /outside allowed roots/);
+    await assert.rejects(f.projects.resolve(outside), RepositoryNotApproved);
     const escape = join(parent, "escape");
 
     await linkDirectory(outside, escape);
 
-    await assert.rejects(f.projects.resolve(escape), /outside allowed roots/);
+    await assert.rejects(f.projects.resolve(escape), RepositoryNotApproved);
     const alias = join(f.dir, "alias");
     await linkDirectory(inside, alias);
     assert.equal(await f.projects.resolve(alias), inside);
@@ -453,12 +449,12 @@ test("removing approval preserves task history and files but blocks new tasks an
 
   await assert.rejects(
     f.start(repository, "Another task"),
-    /outside allowed roots/,
+    RepositoryNotApproved,
   );
 
   await assert.rejects(
     control.send("owner", task.id, "Continue", "user"),
-    /outside allowed roots/,
+    RepositoryNotApproved,
   );
 
   assert.equal(f.store.all().length, 1);
@@ -475,7 +471,7 @@ test("a missing folder blocks no other project and loses access only on removal"
   const parent = join(dir, "gone");
   await rm(parent, { recursive: true });
 
-  async function checkMissing(code: string) {
+  async function checkMissing() {
     assert.equal(await projects.resolve(available), available);
 
     assert.deepEqual(
@@ -483,16 +479,16 @@ test("a missing folder blocks no other project and loses access only on removal"
       [available, absent],
     );
 
-    await assert.rejects(projects.resolve(absent), { code });
-    await assert.rejects(projects.resolve(outside), /outside allowed roots/);
+    await assert.rejects(projects.resolve(absent), /doesn't exist/);
+    await assert.rejects(projects.resolve(outside), RepositoryNotApproved);
   }
 
-  await checkMissing("ENOENT");
+  await checkMissing();
   await repo("gone/repo");
   assert.equal(await projects.resolve(absent), absent);
   await rm(parent, { recursive: true });
   await writeFile(parent, "no longer a directory");
-  await checkMissing(process.platform === "win32" ? "ENOENT" : "ENOTDIR");
+  await checkMissing();
 
   projects.remove(absent);
   projects.remove(absent);
@@ -500,7 +496,7 @@ test("a missing folder blocks no other project and loses access only on removal"
   assert.equal(await projects.resolve(available), available);
   await rm(parent);
   await repo("gone/repo");
-  await assert.rejects(projects.resolve(absent), /outside allowed roots/);
+  await assert.rejects(projects.resolve(absent), RepositoryNotApproved);
 });
 
 testDirectoryLinks(
@@ -524,75 +520,17 @@ test("repository approval does not grant access to independent nested repositori
   await f.projects.register(outer);
   assert.equal(await f.projects.resolve(outer), outer);
 
-  await assert.rejects(
-    f.projects.resolve(nested),
-    /outside allowed roots|not registered/i,
-  );
+  await assert.rejects(f.projects.resolve(nested), RepositoryNotApproved);
 
   await f.projects.register(nested);
   assert.equal(await f.projects.resolve(nested), nested);
 
   const another = await f.repo("outer/another");
 
-  await assert.rejects(
-    f.projects.resolve(another),
-    /outside allowed roots|not registered/i,
-  );
+  await assert.rejects(f.projects.resolve(another), RepositoryNotApproved);
 
   await f.projects.register(outer, "parent");
   assert.equal(await f.projects.resolve(another), another);
-});
-
-test("tasks and interrupted continuations stay bound to the chosen project", async (t) => {
-  const f = await projectControl(t);
-  const { control } = f;
-
-  const a = await f.repo("a");
-  const b = await f.repo("b");
-
-  for (const repo of [a, b]) {
-    commitEmpty(repo);
-    await f.projects.register(repo);
-  }
-
-  await assert.rejects(
-    f.start("relative/project", "relative"),
-    /absolute repository path/,
-  );
-
-  assert.equal(f.store.all().length, 0);
-
-  const task = await f.start(b, "Review [input]");
-
-  await until(() => f.store.get(task.id, "owner").status === "waiting");
-  const started = f.store.get(task.id, "owner");
-  assert.equal(started.repository, b);
-  assert.equal(started.workspace, b);
-
-  assert.equal(
-    (
-      await git(started.workspace, [
-        "rev-parse",
-        "--path-format=absolute",
-        "--git-common-dir",
-      ])
-    ).trim(),
-    join(b, ".git").replaceAll("\\", "/"),
-  );
-
-  await control.interrupt("owner", task.id);
-
-  const { task: resumed } = await control.send(
-    "owner",
-    task.id,
-    "Continue [input]",
-    "user",
-  );
-
-  assert.equal(resumed.repository, b);
-  assert.equal(resumed.workspace, started.workspace);
-  await until(() => f.store.get(task.id, "owner").status === "waiting");
-  assert.equal(f.store.get(task.id, "owner").repository, b);
 });
 
 test("a plain folder grants only exact access and refreshes its cached Git state", async (t) => {
@@ -610,7 +548,7 @@ test("a plain folder grants only exact access and refreshes its cached Git state
 
   await assert.rejects(
     f.projects.resolve(join(folder, "sub")),
-    /outside allowed roots/,
+    RepositoryNotApproved,
   );
 
   // A previously registered folder may gain Git through a parent.

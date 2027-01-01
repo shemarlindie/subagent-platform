@@ -6,6 +6,7 @@ import { onTestFinished, vi } from "vitest";
 import type { ChatItem } from "../../../../core/shared/tasks/conversation/chat.ts";
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import {
+  readResult,
   setup as setupController,
   task as taskFixture,
 } from "../../../app/state/controller-test-harness.ts";
@@ -34,7 +35,13 @@ function setup(
   const task = { ...base, ...patch };
 
   const { controller } = setupController();
-  const tool = vi.spyOn(controller, "tool").mockResolvedValue({});
+
+  const tool = vi
+    .spyOn(controller, "tool")
+    .mockImplementation(async (name, args = {}) =>
+      name === "set_tasks_read" ? readResult(args) : {},
+    );
+
   vi.spyOn(controller, "refresh").mockResolvedValue();
   void controller.selection.select(task.id);
 
@@ -52,18 +59,15 @@ function setup(
   };
 
   const getSnapshot = controller.getSnapshot.bind(controller);
-  let snapshotBusy = snapshot.busy;
-  let snapshotMark = snapshot.newMark;
   let visibleSnapshot = snapshot;
 
   vi.spyOn(controller, "getSnapshot").mockImplementation(() => {
     const { busy, newMark } = getSnapshot();
 
     // Actions that change these show here; the rest of the snapshot stays fixed.
-    if (busy !== snapshotBusy || newMark !== snapshotMark) {
-      snapshotBusy = busy;
-      snapshotMark = newMark;
-      visibleSnapshot = { ...snapshot, busy, newMark };
+    if (busy !== snapshot.busy || newMark !== snapshot.newMark) {
+      Object.assign(snapshot, { busy, newMark });
+      visibleSnapshot = { ...snapshot };
     }
 
     return visibleSnapshot;

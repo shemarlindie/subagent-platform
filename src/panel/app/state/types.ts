@@ -201,7 +201,7 @@ export type OpenDialogRequest = Unscoped<
  * read point just before the message they marked unread from, or no `through`
  * once they mark it read. Each mark gets a newer `revision`.
  */
-export type NewMark = { task: string; through?: number; revision: number };
+type NewMark = { task: string; through?: number; revision: number };
 
 export type Snapshot = {
   page: PageId;
