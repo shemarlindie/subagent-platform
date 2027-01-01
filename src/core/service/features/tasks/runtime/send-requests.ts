@@ -4,7 +4,7 @@ import type { AttachmentInput } from "../../../../shared/attachments/model.ts";
 import type { changeCostLimit } from "../../../../shared/tasks/budget.ts";
 import { SendRejectedError } from "../../../../shared/tasks/conversation/send-errors.ts";
 import type {
-  BudgetChange,
+  BudgetRaise,
   Delivery,
   Sender,
   Task,
@@ -14,7 +14,7 @@ import type { Store } from "../storage/store.ts";
 
 export type SendOptions = {
   delivery?: Delivery;
-  budget?: BudgetChange;
+  budget?: BudgetRaise;
   request_id?: string;
   attachments?: AttachmentInput[];
 };
@@ -23,7 +23,7 @@ export type SentMessage = {
   task: Task;
   message_id: string;
   state: SendState;
-  /** Reports a requested cost limit change. A replayed receipt has none. */
+  /** Reports a requested cost limit raise. A replayed receipt has none. */
   budget?: ReturnType<typeof changeCostLimit>;
 };
 

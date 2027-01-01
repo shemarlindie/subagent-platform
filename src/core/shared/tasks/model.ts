@@ -70,7 +70,8 @@ export const approvalRank: Record<ApprovalMode, number> = {
 
 export type InputAuthority = "user" | "parent";
 
-const costLimit = z.number().positive().nullable();
+const costAmount = z.number().positive();
+const costLimit = costAmount.nullable();
 
 export const startBudgetSchema = z.strictObject({
   max_cost_usd: costLimit
@@ -81,13 +82,25 @@ export const startBudgetSchema = z.strictObject({
   max_tokens: z.number().int().positive().optional(),
 });
 
+const costLimitRules =
+  "Change it only when the user asks. A request to continue isn't one. Codex doesn't support cost limits.";
+
 export const budgetChangeSchema = z.strictObject({
   max_cost_usd: costLimit.describe(
-    "New total cost limit in USD across turns, above the current limit and the amount spent, or null to remove the limit. Change it only when the user asks. A request to continue isn't one. Codex doesn't support cost limits.",
+    `New total cost limit in USD across turns, above the current limit and the amount spent, or null to remove the limit. ${costLimitRules}`,
   ),
 });
 
 export type BudgetChange = z.infer<typeof budgetChangeSchema>;
+
+/** Removing a limit can't be undone, so a message can only raise it. */
+export const budgetRaiseSchema = z.strictObject({
+  max_cost_usd: costAmount.describe(
+    `New total cost limit in USD across turns, above the current limit and the amount spent. ${costLimitRules}`,
+  ),
+});
+
+export type BudgetRaise = z.infer<typeof budgetRaiseSchema>;
 
 export const startSchema = z.object({
   provider_options: providerOptionsSchema

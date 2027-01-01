@@ -145,7 +145,7 @@ a task's [cost limit](configuration.md#cost-limits) as `budget`. It has
 `previous_max_cost_usd`, `max_cost_usd` and `cost_usd`, Claude's estimate of the
 amount spent. `cost_usd` is `null` when unavailable and separate from
 [plan usage](panel-guide.md#plan-usage). A send replayed from its saved receipt
-omits `budget`.
+omits `budget`. Only `update_budget` can remove a limit.
 
 ### Retrying message sends
 

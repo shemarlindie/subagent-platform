@@ -262,7 +262,7 @@ test("a task stopped by its cost limit resumes only after the limit changes", as
   await until(() => saved().status === "failed");
   assert.equal(saved().error_code, "cost_budget_exhausted");
 
-  const update = (max_cost_usd: number) =>
+  const update = (max_cost_usd: number | null) =>
     c.updateBudget("alice", t.id, { max_cost_usd });
 
   assert.throws(() => update(0.5), /only be raised or removed/);
@@ -277,16 +277,17 @@ test("a task stopped by its cost limit resumes only after the limit changes", as
   assert.equal(saved().budget_raised_for_turn, 2);
   assert.equal(saved().turn, 2);
 
-  const send = (max_cost_usd: number | null) =>
+  const send = (max_cost_usd: number) =>
     c.send("alice", t.id, "More", "parent", {
-      request_id: "remove-limit",
+      request_id: "raise-limit",
       budget: { max_cost_usd },
     });
 
-  const sent = await send(null);
+  const sent = await send(3);
   assert.equal(sent.budget?.previous_max_cost_usd, 2);
   await until(() => saved().status === "completed");
-  await assert.rejects(send(3), /different payload/);
+  await assert.rejects(send(4), /different payload/);
+  update(null);
   assert.throws(() => update(3), /without a cost limit/);
 });
 

@@ -7,7 +7,7 @@ import {
 import { PARENT_SUPERVISION_PROTOCOL } from "../../../../shared/tasks/conversation/parent-protocol.ts";
 import { WAITING_MESSAGE_LIMIT } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import {
-  budgetChangeSchema,
+  budgetRaiseSchema,
   deliveries,
   type InputAuthority,
 } from "../../../../shared/tasks/model.ts";
@@ -37,10 +37,10 @@ const messageInput = taskId.extend({
     .describe(
       "steer (default): the running turn takes it at its next tool boundary without stopping. queue: it waits for a turn of its own. interrupt: stops the running turn and starts the next one with this message and any pending steers. On an idle task, each starts the next turn. A task waiting for input cannot be steered. Answer it with respond or queue the message.",
     ),
-  budget: budgetChangeSchema
+  budget: budgetRaiseSchema
     .optional()
     .describe(
-      "Raise or remove the task's cost limit. A running turn can keep its old limit. Report the change as update_budget describes.",
+      "Raise the task's cost limit. Only update_budget can remove it. A running turn can keep its old limit. Report the change as update_budget describes.",
     ),
   attachments: attachmentsSchema,
 });
