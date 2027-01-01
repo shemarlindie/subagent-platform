@@ -6,6 +6,11 @@ import {
   type ServerContext,
 } from "@modelcontextprotocol/server";
 import {
+  declaresTasksExtension,
+  InMemoryTaskStore,
+  TasksExtension,
+} from "@modelcontextprotocol/server/ext/tasks";
+import {
   serveStdio,
   StdioServerTransport,
 } from "@modelcontextprotocol/server/stdio";
@@ -20,6 +25,7 @@ import {
 } from "../../../shared/panel/tool-reply.ts";
 import { MAX_UPDATE_WAIT_MS } from "../../../shared/tasks/conversation/drafts.ts";
 import { MAX_MESSAGE_WAIT_SECONDS } from "../../features/tasks/conversation/message-poll.ts";
+import type { TaskChanges } from "../../features/tasks/conversation/task-wait.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
 import { readHints, type HostAdapter } from "../host/host-adapter.ts";
 import { delegationPanel } from "../panel/panel.ts";
@@ -64,6 +70,22 @@ function toolResult(d: AnyTool, reply: ToolReply): CallToolResult {
     content: [{ type: "text", text: JSON.stringify(reply) }],
     structuredContent: toolStructuredContent(d, reply.result),
   };
+}
+
+/** Repeats the service's short waits until a task changes or none are running. */
+async function waitUntilChanged(
+  forwardTool: ForwardTool,
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<ToolReply> {
+  for (;;) {
+    const reply = await forwardTool("wait_for_tasks", args, { signal });
+    if ("error" in reply) return reply;
+
+    const { changed, running, marker } = reply.result as TaskChanges;
+    if (changed.length || !running) return reply;
+    args = { ...args, marker };
+  }
 }
 
 /**
@@ -211,9 +233,16 @@ export function runStdioProxy({
 
   // The host chooses the protocol version with its first message.
   const createServer = async () => {
+    const waits = new InMemoryTaskStore();
+    const tasks = host.continuesFromTasks && new TasksExtension(waits);
+
     const server = new McpServer(
       { name, version: packageVersion, icons: productGlyphIcons },
-      { instructions: host.instructions, capabilities: host.capabilities },
+      {
+        instructions: host.instructions,
+        capabilities: host.capabilities,
+        extensions: tasks ? [tasks] : [],
+      },
     );
 
     const extended = new Set((await extend?.(server, forwardTool)) ?? []);
@@ -226,7 +255,31 @@ export function runStdioProxy({
       server.registerTool(
         tool,
         toolRegistration(d, host),
-        async (args, { mcpReq }: ServerContext) => {
+        async (args, ctx: ServerContext) => {
+          const { mcpReq } = ctx;
+
+          if (
+            tool === "wait_for_tasks" &&
+            tasks &&
+            declaresTasksExtension(ctx)
+          ) {
+            const task = await tasks.create(ctx);
+            const wait = waits.handle(task.taskId);
+
+            // The chat can change during the wait, as with `/clear`.
+            const chatArgs = withConversation(
+              d.conversation,
+              args,
+              hintsFor(mcpReq._meta),
+            );
+
+            void waitUntilChanged(forwardTool, chatArgs, wait.signal).then(
+              (changes) => wait.complete(toolResult(d, changes)),
+            );
+
+            return task;
+          }
+
           let reply = await forwardTool(tool, args, mcpReq);
 
           const pending =

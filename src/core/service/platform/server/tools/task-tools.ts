@@ -158,7 +158,7 @@ export function agentTaskTools(context: ToolContext) {
       readOnly: true,
       conversation: "chat",
       description:
-        "Wait for this chat's tasks while delegated work runs. Returns when one finishes, fails, stops, needs an answer or permission, or waits for a rate limit. changed says which tasks and why. Read replies with list_messages and follow any next_step, then call again with marker until running is 0. An empty changed only means nothing has happened yet.",
+        "Wait for this chat's tasks while delegated work runs. Returns when one finishes, fails, stops, needs an answer or permission, or waits for a rate limit. changed says which tasks and why. Read replies with list_messages and follow any next_step, then call again with marker until running is 0. An empty changed only means nothing has happened yet. If the call moves to the background, don't poll. End your turn when you have nothing else to do, and the result wakes you.",
       schema: z.strictObject({
         conversation_id: z.string().optional(),
         marker: z

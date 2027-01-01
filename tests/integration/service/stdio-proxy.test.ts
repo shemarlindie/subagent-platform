@@ -451,6 +451,52 @@ test.for([
   },
 );
 
+test("Claude Code gets a wait as an MCP task that finishes once a task changes", async (t) => {
+  const waits: Promise<unknown>[] = [];
+  const finished = { changed: [{ id: "task" }], running: 1, marker: "9" };
+
+  const service = await stubService(t, (req, res) => {
+    if (req.url === "/health") return answerHealth(req, res);
+
+    if (!req.url?.endsWith("/wait_for_tasks")) {
+      return res.end(JSON.stringify({ result: { projects: [] } }));
+    }
+
+    const result = waits.length
+      ? finished
+      : { changed: [], running: 1, marker: "5" };
+
+    waits.push(json(req));
+    res.end(JSON.stringify({ result }));
+  });
+
+  const request = await modernClient(
+    t,
+    service,
+    { extensions: { "io.modelcontextprotocol/tasks": {} } },
+    "dist/claude-code-stdio.js",
+  );
+
+  const task = (await request("tools/call", {
+    name: "wait_for_tasks",
+    arguments: { conversation_id: "chat", marker: "3" },
+  })) as { resultType: string; taskId: string };
+
+  assert.equal(task.resultType, "task");
+
+  await vi.waitFor(async () =>
+    expect(await request("tasks/get", { taskId: task.taskId })).toMatchObject({
+      status: "completed",
+      result: { structuredContent: { result: finished } },
+    }),
+  );
+
+  assert.deepEqual(await Promise.all(waits), [
+    { conversation_id: "chat", marker: "3" },
+    { conversation_id: "chat", marker: "5" },
+  ]);
+});
+
 test("the proxy forwards the directory hint up to 4096 characters", async (t) => {
   const forwarded: unknown[] = [];
 

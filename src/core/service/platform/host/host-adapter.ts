@@ -53,6 +53,8 @@ export interface HostAdapter {
    * Local starts approve it. Starts elsewhere require an existing grant.
    */
   sessionProject?: true;
+  /** Continues the chat when an MCP task finishes, so a long wait can be one. */
+  continuesFromTasks?: true;
   /** MCP server capabilities beyond tools. */
   capabilities: Pick<ServerCapabilities, "experimental">;
   instructions: string;

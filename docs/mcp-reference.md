@@ -56,7 +56,11 @@ Pass the returned `marker` to the next call to get each change once, including
 changes between calls. A first call without `marker` returns unread replies and
 tasks that can't go on. Waiting marks nothing as read.
 
-A call returns an empty `changed` after 50 seconds.
+A call returns an empty `changed` after 50 seconds. In an interactive Claude
+Code chat, the proxy answers with an
+[MCP task](https://code.claude.com/docs/en/mcp#mcp-tasks-that-run-on-the-server)
+that lasts until something changes, and the result wakes the chat. The wait ends
+when Claude Code closes.
 
 ### Worker plans
 

@@ -109,6 +109,8 @@ function readChanges(
   };
 }
 
+export type TaskChanges = ReturnType<typeof readChanges>;
+
 /**
  * Waits until one of a chat's tasks ends its turn or can't go on, and returns
  * what changed after `marker`. Returns at once when nothing is running, and
