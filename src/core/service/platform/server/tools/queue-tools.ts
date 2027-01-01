@@ -13,10 +13,12 @@ const position = z.number().int().nonnegative();
 const editTool = (c: Control, owner: string, by: InputAuthority) =>
   tool({
     description:
-      "Replace a queued message's text before its turn starts. It keeps its sender, attachments and place.",
+      "Replace a queued message's text before its turn starts. Write the new text yourself from the user's request. It keeps its sender, attachments and place.",
     schema: queuedMessage.extend({
       message: z.string().min(1).max(20000),
-      previous: z.string().describe("The message's exact text in get_task."),
+      previous: z
+        .string()
+        .describe("The message value from the queue in get_task."),
     }),
     run: async ({ task_id, message_id, ...edit }) =>
       queueState(await c.editQueued(owner, task_id, message_id, edit, by)),
