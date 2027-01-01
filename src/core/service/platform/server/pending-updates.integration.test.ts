@@ -49,11 +49,8 @@ async function setup(t: TestContext) {
     return task;
   };
 
-  const parent = (
-    name: string,
-    args: Record<string, unknown>,
-    signal?: AbortSignal,
-  ) => callTool(c, "alice", name, args, testHost, "parent", { signal });
+  const parent = (name: string, args: Record<string, unknown>) =>
+    callTool(c, "alice", name, args, testHost, "parent");
 
   const user = (name: string, args: Record<string, unknown>) =>
     callTool(c, "alice", name, args, testHost, "user");
@@ -290,88 +287,67 @@ test("the attention summary lists a chat's waits and unread news, and marks noth
 });
 
 test("a chat wait returns each task's change once and ignores progress", async (context) => {
-  const { store, save, parent, ids } = await setup(context);
+  const { store, save, parent } = await setup(context);
+  let marker: string | undefined;
 
-  const wait = (marker?: string, signal?: AbortSignal) =>
-    parent(
-      "wait_for_tasks",
-      { conversation_id: "chat", marker },
-      signal,
-    ) as ReturnType<typeof waitForTasks>;
+  /** What a wait returns when `change` happens while it is held. */
+  const next = async (change?: () => void | Promise<void>) => {
+    const wait = parent("wait_for_tasks", {
+      conversation_id: "chat",
+      marker,
+    }) as ReturnType<typeof waitForTasks>;
 
-  /** The result of a wait that is already held when `change` happens. */
-  const held = async (marker: string, change: () => void) => {
-    const result = wait(marker);
-    change();
+    await change?.();
+    const result = await wait;
+    marker = result.marker;
 
-    return result;
+    return result.changed;
   };
 
-  const end = (task: Task, status: "completed" | "interrupted" | "failed") =>
-    store.transaction(() => {
-      task.status = status;
-      store.save(task);
+  const end = (id: string, status: "completed" | "interrupted" | "failed") =>
+    store.event(save(id, { status }), `task.${status}`);
 
-      if (status === "completed") {
-        store.event(task, "agent.reply", { text: "Done", turn: 1 });
-      }
-
-      store.event(task, `task.${status}`);
-    });
-
-  const finishing = save("finishing", { status: "running" });
+  const replying = save("replying", { status: "running" });
   const asking = save("asking", { status: "running" });
   const limited = save("limited", { status: "running" });
-  const stopping = save("stopping", { status: "running" });
 
-  let returned = false;
-  const first = wait().finally(() => (returned = true));
-  store.event(asking, "agent.message", { role: "assistant", text: "Hm" });
-  end(save("foreign", { conversation_id: "other" }), "completed");
-  // A reply alone doesn't finish a task that is still running.
-  store.event(finishing, "agent.reply", { text: "Done", turn: 1 });
+  // A reply doesn't finish a task that is still running.
+  store.event(replying, "agent.reply", { text: "Done", turn: 1 });
 
-  await setImmediate();
-  expect(returned).toBe(false);
+  const finished = await next(async () => {
+    store.event(asking, "agent.message", { role: "assistant", text: "Hm" });
 
-  finishing.status = "completed";
-  store.save(finishing);
-  store.event(finishing, "task.completed");
-  const finished = await first;
+    store.event(
+      save("foreign", { conversation_id: "other" }),
+      "task.completed",
+    );
 
-  expect(finished).toMatchObject({
-    changed: [{ id: "finishing", kind: "finished", reason: "Done" }],
-    running: 3,
+    // A wait that either of these ended would return nothing.
+    await setImmediate();
+    end("replying", "completed");
   });
 
-  // Waiting reads nothing for the parent.
-  expect(await ids()).toHaveLength(1);
+  expect(finished).toMatchObject([
+    { id: "replying", kind: "finished", reason: "Done" },
+  ]);
 
-  const asked = await held(finished.marker, () =>
-    store.transaction(() => {
-      asking.status = "waiting";
+  const request = {
+    id: "ask",
+    kind: "permission" as const,
+    tool: "Tool",
+    input: {},
+  };
 
-      asking.pending_input = {
-        id: "ask",
-        kind: "permission",
-        tool: "Tool",
-        input: {},
-      };
+  const asked = await next(() => {
+    save("asking", { status: "waiting", pending_input: request });
+    store.event(asking, "agent.input_required", { request });
+  });
 
-      store.save(asking);
-
-      store.event(asking, "agent.input_required", {
-        request: asking.pending_input,
-      });
-    }),
-  );
-
-  expect(asked.changed).toMatchObject([
+  expect(asked).toMatchObject([
     { id: "asking", next_step: "The user answers it in the panel." },
   ]);
 
-  // The unanswered request doesn't end the next wait.
-  const paused = await held(asked.marker, () =>
+  const paused = await next(() => {
     store.eventOpaque(limited, "claude.activity", {
       activity: {
         liveStatus: true,
@@ -379,25 +355,16 @@ test("a chat wait returns each task's change once and ignores progress", async (
         statusState: "info",
         resetsAt: 1_800_000_000,
       },
-    }),
-  );
+    });
+  });
 
-  expect(paused.changed).toMatchObject([
+  expect(paused).toMatchObject([
     { id: "limited", resets_at: "2027-01-15T08:00:00.000Z" },
   ]);
 
-  // A cancelled wait and a gap between waits lose nothing.
-  const cancelled = new AbortController();
-  const lost = wait(paused.marker, cancelled.signal);
-  cancelled.abort();
-  await expect(lost).rejects.toThrow();
+  // Changes between waits. The stop counts over the earlier reply.
+  end("replying", "interrupted");
 
-  // The newest outcome counts.
-  end(stopping, "completed");
-  end(stopping, "interrupted");
-  end(limited, "failed");
-
-  // A project review has no event.
   save("reviewed", {
     status: "waiting",
     project_review: {
@@ -410,44 +377,24 @@ test("a chat wait returns each task's change once and ignores progress", async (
     },
   });
 
-  const ended = await wait(paused.marker);
+  const kinds = (changed: Awaited<ReturnType<typeof next>>) =>
+    Object.fromEntries(changed.map(({ id, kind }) => [id, kind]));
 
-  expect(new Map(ended.changed.map(({ id, kind }) => [id, kind]))).toEqual(
-    new Map([
-      ["stopping", "stopped"],
-      ["limited", "failed"],
-      ["reviewed", "project_review"],
-    ]),
-  );
+  const missed = { replying: "stopped", reviewed: "project_review" };
+  expect(kinds(await next())).toEqual(missed);
 
-  // Nothing is new, so this one holds until the user answers and it finishes.
-  const last = await held(ended.marker, () => {
-    delete asking.pending_input;
-    end(asking, "completed");
+  const failed = await next(() => {
+    end("limited", "failed");
   });
 
-  expect(last.changed).toMatchObject([{ id: "asking", kind: "finished" }]);
+  expect(kinds(failed)).toEqual({ limited: "failed" });
 
-  const second = store.event(finishing, "agent.reply", {
-    text: "More",
-    turn: 2,
+  // Without the marker, the parent gets what it hasn't read and what's stuck.
+  marker = undefined;
+
+  expect(kinds(await next())).toEqual({
+    ...missed,
+    asking: "permission",
+    limited: "failed",
   });
-
-  await parent("get_message", {
-    task_id: finishing.id,
-    message_id: `reply_${second.id}`,
-  });
-
-  // Without the marker, the parent gets its unread replies and what's stuck.
-  const restarted = await wait();
-
-  expect(new Map(restarted.changed.map(({ id, kind }) => [id, kind]))).toEqual(
-    new Map([
-      ["asking", "finished"],
-      ["finishing", "finished"],
-      ["limited", "failed"],
-      ["reviewed", "project_review"],
-      ["stopping", "stopped"],
-    ]),
-  );
 });

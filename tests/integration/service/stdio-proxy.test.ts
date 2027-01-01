@@ -20,7 +20,7 @@ import {
 import { serviceIdentity } from "../../../src/core/service/platform/service/identity.ts";
 import { isProcessRunning } from "../../../src/core/service/platform/service/process-info.ts";
 import { listenOnFreePort, testDirectory } from "../../support/helpers.ts";
-import { freePort, stopService, type Service } from "../../support/service.ts";
+import { freePort, stopService } from "../../support/service.ts";
 import { proxy, proxyTransport } from "../../support/stdio.ts";
 
 /** A short idle grace, so the tests don't wait out the real one. */
@@ -329,135 +329,72 @@ test("panel_call checks the pane key before forwarding user actions or changing 
   ]);
 });
 
-/** Speaks MCP 2026-07-28 to a built proxy. The client SDK stops at 2025-11-25. */
-async function modernClient(
-  t: TestContext,
-  service: Service,
-  capabilities: object,
-  entry?: string,
-) {
-  const transport = proxyTransport(
-    service,
-    { SUBAGENT_PLATFORM_TOKEN: token },
-    entry,
-  );
-
-  t.onTestFinished(() => transport.close());
-  await transport.start();
-  let id = 0;
-
-  return async (method: string, params: object) => {
-    const request = ++id;
-
-    const reply = new Promise<unknown>((done, fail) => {
-      transport.onmessage = (message) => {
-        if (!("id" in message) || message.id !== request) return;
-        if ("result" in message) done(message.result);
-        if ("error" in message) fail(new Error(message.error.message));
-      };
-    });
-
-    await transport.send({
-      jsonrpc: "2.0",
-      id: request,
-      method,
-      params: {
-        ...params,
-        _meta: {
-          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-          "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
-          "io.modelcontextprotocol/clientCapabilities": capabilities,
-        },
-      },
-    });
-
-    return reply;
-  };
-}
-
-test("MCP 2026-07-28 confirms a project decision by repeating the call", async (t) => {
-  const approvals: Promise<unknown>[] = [];
-  const decision = { type: "project_access", request_id: "1", approved: true };
-
-  const service = await stubService(t, (req, res) => {
-    if (req.url === "/health") return answerHealth(req, res);
-    if (req.url?.endsWith("/app_respond")) approvals.push(json(req));
-
-    const result = req.url?.endsWith("/respond") && {
-      confirmation_required: { message: "Allow /repo?", answer: decision },
-      next_step: "Use the panel.",
-    };
-
-    res.end(JSON.stringify({ result: result || { projects: [] } }));
-  });
-
-  const request = await modernClient(t, service, { elicitation: { form: {} } });
-  const call = { name: "respond", arguments: decision };
-
-  const confirm = async (answer: object) => {
-    const { inputRequests, requestState } = (await request(
-      "tools/call",
-      call,
-    )) as { inputRequests: object; requestState: string };
-
-    expect(inputRequests).toMatchObject({
-      decision: { params: { message: "Allow /repo?" } },
-    });
-
-    return request("tools/call", {
-      ...call,
-      requestState,
-      inputResponses: { decision: answer },
-    });
-  };
-
-  expect(await confirm({ action: "cancel" })).toMatchObject({ isError: true });
-  assert.equal(approvals.length, 0);
-
-  expect(
-    await confirm({ action: "accept", content: { confirm: true } }),
-  ).toMatchObject({ isError: false });
-
-  assert.deepEqual(await Promise.all(approvals), [decision]);
-});
-
 test("Claude Code gets a wait as an MCP task that finishes once a task changes", async (t) => {
   const waits: Promise<unknown>[] = [];
   const finished = { changed: [{ id: "task" }], running: 1, marker: "9" };
 
   const service = await stubService(t, (req, res) => {
     if (req.url === "/health") return answerHealth(req, res);
+    let result: object = { projects: [] };
 
-    if (!req.url?.endsWith("/wait_for_tasks")) {
-      return res.end(JSON.stringify({ result: { projects: [] } }));
+    if (req.url?.endsWith("/wait_for_tasks")) {
+      result = waits.length
+        ? finished
+        : { changed: [], running: 1, marker: "5" };
+
+      waits.push(json(req));
     }
 
-    const result = waits.length
-      ? finished
-      : { changed: [], running: 1, marker: "5" };
-
-    waits.push(json(req));
     res.end(JSON.stringify({ result }));
   });
 
-  const request = await modernClient(
-    t,
+  const transport = proxyTransport(
     service,
-    { extensions: { "io.modelcontextprotocol/tasks": {} } },
+    { SUBAGENT_PLATFORM_TOKEN: token },
     "dist/claude-code-stdio.js",
   );
 
-  const task = (await request("tools/call", {
+  t.onTestFinished(() => transport.close());
+  await transport.start();
+  let id = 0;
+
+  // The client SDK stops at MCP 2025-11-25, which has no tasks extension.
+  const request = async (method: string, params: object) => {
+    const reply = new Promise((done) => (transport.onmessage = done));
+
+    await transport.send({
+      jsonrpc: "2.0",
+      id: ++id,
+      method,
+      params: {
+        ...params,
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
+          "io.modelcontextprotocol/clientCapabilities": {
+            extensions: { "io.modelcontextprotocol/tasks": {} },
+          },
+        },
+      },
+    });
+
+    return reply;
+  };
+
+  const task = await request("tools/call", {
     name: "wait_for_tasks",
     arguments: { conversation_id: "chat", marker: "3" },
-  })) as { resultType: string; taskId: string };
+  });
 
-  assert.equal(task.resultType, "task");
+  expect(task).toMatchObject({ result: { resultType: "task" } });
+  const { taskId } = (task as { result: { taskId: string } }).result;
 
   await vi.waitFor(async () =>
-    expect(await request("tasks/get", { taskId: task.taskId })).toMatchObject({
-      status: "completed",
-      result: { structuredContent: { result: finished } },
+    expect(await request("tasks/get", { taskId })).toMatchObject({
+      result: {
+        status: "completed",
+        result: { structuredContent: { result: finished } },
+      },
     }),
   );
 

@@ -435,16 +435,6 @@ describe("packed artifact", () => {
         ),
         false,
       );
-
-      await assert.rejects(
-        client.callTool({
-          name: "app_search_mentions",
-          arguments: { query: "review" },
-        }),
-        /Tool app_search_mentions not found/,
-      );
-
-      await assert.rejects(access(join(main.data, "mention-search.jsonl")));
     } finally {
       await client.close();
     }

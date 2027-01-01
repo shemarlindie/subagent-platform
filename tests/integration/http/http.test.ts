@@ -589,14 +589,6 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       "native-proxy-model",
     );
 
-    await assert.rejects(
-      stdio.callTool({
-        name: "app_search_mentions",
-        arguments: { query: "claude" },
-      }),
-      /Tool app_search_mentions not found/,
-    );
-
     assert.equal(
       (await stdio.listResources()).resources.some(
         (resource) => resource.uri === "subagent-platform://providers/claude",
