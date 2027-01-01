@@ -55,6 +55,7 @@ export function responseTool(context: ToolContext) {
   const { c, owner, authority } = context;
 
   return tool({
+    title: "Answer request",
     description:
       "Answer a pending request. For project_access, send {type, request_id, approved}. For project_review, send {type, action, requests: [{task_id, request_id}]}. Use the offered action or cancel. Follow pending_response.next_step for consent and server choices. For question, send {type, task_id, request_id, answers} with answers keyed by question. For permission with decision_maker=parent_agent, send {type, task_id, request_id, approved} and optional message.",
     schema,

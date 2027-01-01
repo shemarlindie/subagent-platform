@@ -48,6 +48,7 @@ export function registerPanelCall(server: McpServer, forwardTool: ForwardTool) {
         name: z.string(),
         args: z.record(z.string(), z.unknown()).default({}),
       }),
+      annotations: { title: "Run Delegated Work pane action" },
       _meta: { "anthropic/maxResultSizeChars": MAX_PANEL_REPLY_CHARS },
     },
     async ({ key, name, args }, { mcpReq }) => {

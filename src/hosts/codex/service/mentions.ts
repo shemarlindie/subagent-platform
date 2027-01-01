@@ -24,7 +24,7 @@ export const composerMentionsEnabled = false;
 
 export const mentionSearchToolName = "app_search_mentions";
 
-const mentionSearchToolConfig = {
+export const mentionSearchToolConfig = {
   title: "Choose a worker",
   inputSchema: OpenAIMentionSearchParamsSchema,
   outputSchema: OpenAIMentionSearchResultSchema,

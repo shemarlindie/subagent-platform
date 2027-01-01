@@ -109,6 +109,7 @@ export function agentTaskTools(context: ToolContext) {
 
   return {
     start_task: tool({
+      title: "Start task",
       openWorld: true,
       panel: true,
       conversation: "chat",
@@ -136,6 +137,7 @@ export function agentTaskTools(context: ToolContext) {
       },
     }),
     get_task: tool({
+      title: "Get task details",
       readOnly: true,
       description:
         "Read a task's full state: status, turn (the number of turns started), pending input, draft (the message being written), pending steers not yet taken, queue (messages waiting for their own turn, and whether an interrupt paused it), plan (the worker's latest steps and their status, with stale when a later message reached the worker), branch for worktree tasks and an excerpt of the latest reply. Use list_messages to read full replies. Change the queue with edit_queued_message, move_queued_message (to do one first), remove_queued_messages (also to clear it), restore_queued_messages, steer_queued_message (to send one now) and resume_queue. attention says why the task can't go on and what to do next, and changes lists the files the latest turn edited.",
@@ -164,6 +166,7 @@ export function agentTaskTools(context: ToolContext) {
     }),
     list_tasks: listTasksTool(context),
     wait_for_tasks: tool({
+      title: "Wait for tasks",
       readOnly: true,
       conversation: "chat",
       description:
@@ -187,12 +190,14 @@ export function agentTaskTools(context: ToolContext) {
       },
     }),
     interrupt_task: tool({
+      title: "Stop turn",
       description:
         "Stop the running turn and keep the session and workspace. Steers the turn hasn't taken move to the front of the queue, which stays paused until resume_queue or the next message. send_pending asks for the next turn now with those steers. If the queue stays paused, follow attention in get_task.",
       schema: taskId.extend({ send_pending: z.boolean().default(false) }),
       run: (a) => c.interrupt(owner, a.task_id, a.send_pending),
     }),
     update_budget: tool({
+      title: "Change cost limit",
       description:
         "Raise or remove an idle task's cost limit without sending a message or starting a turn. To continue the task too, pass budget to send_message instead. In your reply, tell the user the previous limit, the amount spent and the new limit from the returned budget. If you removed the limit, also warn that it can't be set again on this task.",
       schema: taskId.extend({ budget: budgetChangeSchema }),
@@ -207,6 +212,7 @@ export function taskTools(context: ToolContext) {
 
   return {
     app_start_task: tool({
+      title: "Start task from panel",
       openWorld: true,
       conversation: "chat",
       description:

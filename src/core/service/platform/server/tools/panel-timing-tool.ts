@@ -8,6 +8,7 @@ import { tool } from "./definition.ts";
 /** App-only diagnostic receiver. This request is never the measured request. */
 export function panelTimingTool() {
   return tool({
+    title: "Record panel timings",
     description:
       "User interface only: append bounded panel call and processing timings to the service timing log.",
     schema: panelTimingBatchSchema,

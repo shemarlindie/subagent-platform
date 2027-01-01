@@ -52,6 +52,7 @@ async function trustTarget(c: Control, provider: string, path: string) {
 export function agentProjectTools({ c, owner, host }: ToolContext) {
   return {
     list_projects: tool({
+      title: "List projects",
       readOnly: true,
       description:
         "List approved folders and linked worktrees without granting access. Pass an available checkout's repository to start_task. Skip missing folders. For linked worktrees, project names the main checkout, inherited means it supplies approval, and checkout_branch names the current branch when known. Only git: ready supports new worktrees. For an unapproved chat project, follow get_current_project's next_step.",
@@ -59,6 +60,7 @@ export function agentProjectTools({ c, owner, host }: ToolContext) {
       run: () => c.projects?.listWithGit() ?? [],
     }),
     get_current_project: tool({
+      title: "Get current project",
       readOnly: true,
       description:
         "Find the current chat's project from host directory metadata and report its Git state. The registered field indicates whether the project is approved, including through a parent folder or main checkout. If false, follow next_step. This tool never grants access.",
@@ -73,6 +75,7 @@ export function agentProjectTools({ c, owner, host }: ToolContext) {
 export function projectTools(c: Control, owner: string) {
   return {
     app_list_project_approvals: tool({
+      title: "List project approvals",
       description:
         "User interface only. List this owner's saved worker settings approvals.",
       readOnly: true,
@@ -80,12 +83,14 @@ export function projectTools(c: Control, owner: string) {
       run: () => projectApprovals(c, owner),
     }),
     app_update_project_approval: tool({
+      title: "Change project approval",
       description:
         "User interface only. Save the server choice for one approved checkout or revoke its project settings.",
       schema: approvalChange,
       run: (change) => changeProjectApproval(c, owner, change),
     }),
     app_stop_project_turn: tool({
+      title: "Stop turn after project change",
       description:
         "User interface only. Stop a turn that was running when project access changed.",
       schema: taskId.extend({ turn: z.number().int().positive() }),
@@ -102,6 +107,7 @@ export function projectTools(c: Control, owner: string) {
       },
     }),
     app_read_folder_trust: tool({
+      title: "Check folder trust",
       description:
         "User interface only: read the registered project's native folder trust.",
       readOnly: true,
@@ -120,6 +126,7 @@ export function projectTools(c: Control, owner: string) {
       },
     }),
     app_write_folder_trust: tool({
+      title: "Change folder trust",
       description:
         "User interface only: update and verify the selected project's native folder trust.",
       schema: folderDecision.extend({ provider: z.string() }),
@@ -145,6 +152,7 @@ export function projectTools(c: Control, owner: string) {
       },
     }),
     app_register_project: tool({
+      title: "Add project",
       description:
         "User interface only: approve and persist a folder selected by the user, with or without Git. Does not approve its parent or nested repositories.",
       schema: z.strictObject({
@@ -161,12 +169,14 @@ export function projectTools(c: Control, owner: string) {
         projectManager(c).register(repository, "repository", options),
     }),
     app_browse_project: tool({
+      title: "Choose project folder",
       description:
         "User interface only: open a native folder picker on the local Windows or macOS computer. Returns a path or null on cancellation; never registers a project.",
       schema: z.strictObject({}),
       run: () => browseProject(),
     }),
     app_rename_project: tool({
+      title: "Rename project",
       description:
         "User interface only: rename a registered project without changing its repository or tasks.",
       schema: z.strictObject({
@@ -176,6 +186,7 @@ export function projectTools(c: Control, owner: string) {
       run: (a) => projectManager(c).rename(a.repository, a.name),
     }),
     app_remove_missing_projects: tool({
+      title: "Remove missing projects",
       description:
         "User interface only: revoke approvals for reviewed folders that are still missing. With delete_tasks, delete the reviewed folders' tasks only if all folders are still missing. Keep worktrees and branches.",
       schema: removal.safeExtend({ repositories: missingRepositories }),
@@ -188,6 +199,7 @@ export function projectTools(c: Control, owner: string) {
         ),
     }),
     app_remove_project: tool({
+      title: "Remove project",
       description:
         "User interface only: remove a saved project approval. With delete_tasks, stop pending work and delete the reviewed tasks, including any isolated worktrees and branches marked for removal. Set discard_changes only if the user confirmed discarding the previewed edits. Project files stay intact.",
       schema: removal

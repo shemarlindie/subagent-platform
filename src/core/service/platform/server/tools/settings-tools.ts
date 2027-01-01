@@ -31,6 +31,7 @@ export function agentSettingsTools(context: ToolContext) {
 
   return {
     get_settings: tool({
+      title: "Read settings",
       readOnly: true,
       description:
         "Read the user's delegation defaults. values holds the settings. schema gives field types, available choices, and bounds, and marks user-only groups with userOnly: true.",
@@ -50,6 +51,7 @@ export function agentSettingsTools(context: ToolContext) {
       },
     }),
     update_settings: tool({
+      title: "Change settings",
       description:
         "Change task and model defaults. Read get_settings first, then pass a nested partial of its values in set. Groups its schema marks userOnly need the user's settings panel. Omitted settings and existing tasks stay unchanged.",
       schema: updateInput,
@@ -65,6 +67,7 @@ export function settingsTools(context: ToolContext) {
 
   return {
     app_get_settings: tool({
+      title: "Read settings page",
       readOnly: true,
       description:
         "User interface only: read the settings document, with the settings page's sections and each setting's default.",
@@ -73,6 +76,7 @@ export function settingsTools(context: ToolContext) {
       run: () => readSettings(context, "display"),
     }),
     app_update_settings: tool({
+      title: "Save settings page",
       description:
         "User interface only: save delegation defaults, including native permission mode and approval decision maker.",
       schema: updateInput,

@@ -80,11 +80,13 @@ export function agentMessageTools(context: ToolContext) {
 
   return {
     send_message: tool({
+      title: "Send message",
       description: `Send the worker a message. If the task is held, the message waits, and the returned pending_response or attention says what the user must decide first. New turns can recreate a removed worktree. If access changes, the worker may need a fresh session without prior context. A task holds at most ${WAITING_MESSAGE_LIMIT} waiting messages, queued or pending steers, so further steers and queued messages fail until one is taken or removed. Returns message_id and state: started, pending_steer or queued. Read replies with list_messages.`,
       schema: messageInput,
       run: (a) => sendMessage(context, authority, a),
     }),
     list_messages: tool({
+      title: "Read messages",
       readOnly: true,
       description: `Read a task's conversation after a cursor: the request, messages from you and the user, worker messages, each successful turn's reply (kind reply) and a line for each visual the worker showed the user in the panel (kind visual), with the path of its file, which you can read. Pass next_cursor back as after. With wait_seconds (at most ${MAX_MESSAGE_WAIT_SECONDS}), it waits for a new message, the end of the turn or an input request. A wait that times out includes draft, the message being written. Also returns status, turn, running, pending_input, queued_messages (the queued message count) and plan progress while the worker has a plan. A plan update alone doesn't end a wait. A reply or a failed or interrupted turn without a reply (kind outcome) can include changes with the turn's net files and line counts. Incomplete files have unknown counts. unrecorded_commands means command edits may be missing. Late edits return the updated entry with the same ID. ${PARENT_SUPERVISION_PROTOCOL}`,
       schema: taskCursor.extend({
@@ -116,6 +118,7 @@ export function agentMessageTools(context: ToolContext) {
       },
     }),
     get_message: tool({
+      title: "Read one message",
       readOnly: true,
       description:
         "Read one message or turn outcome by task and message ID, including its file summary if available, independent of the polling cursor.",
@@ -148,12 +151,14 @@ export function messageTools(context: ToolContext) {
 
   return {
     app_send_message: tool({
+      title: "Send message from panel",
       description:
         "User interface only: send the user's message to a task, as send_message does.",
       schema: messageInput.extend({ attachments: panelAttachmentsSchema }),
       run: (a) => sendMessage(context, "user", a),
     }),
     app_list_commands: tool({
+      title: "List slash commands",
       readOnly: true,
       description:
         "User interface only: the slash commands the task's session offers, for composer suggestions. Commands a task refuses are left out.",

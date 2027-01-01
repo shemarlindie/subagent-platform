@@ -53,6 +53,7 @@ const listInput = taskListInput.extend({
 /** The agent's list, search and count of tasks. */
 export const listTasksTool = ({ c, owner }: ToolContext) =>
   tool({
+    title: "List tasks",
     readOnly: true,
     conversation: "chat",
     description: `List, search or count your tasks, newest first. null conversation_id means all conversations, and omitting it can mean only the current chat. repository is one exact checkout. project is a main checkout with its linked worktrees, or ${MISSING_CHECKOUTS} for tasks whose main checkout is unknown. search finds one phrase, ignoring case, in titles, descriptions, worker profiles, IDs, checkout paths and launch branches. Find tasks with mode compact, which returns { scope, tasks, next_cursor } a page at a time, as do summaries with limit or cursor. Each summary has the task's status, turn, the kind of any pending_input, error, queued message count, plan progress (done, total and the current step) and an excerpt of its latest reply. Every task stays open until it is archived, whatever its status. If the user asks for similar open tasks before starting work, show the matches and wait for their choice. Never resume a task on a title match alone. Read a task's full state with get_task and its conversation with list_messages.`,

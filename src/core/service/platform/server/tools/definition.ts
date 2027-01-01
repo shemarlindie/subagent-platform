@@ -58,6 +58,8 @@ export interface ToolRequest {
  * syntax so any tool widens to `AnyTool` for name-based dispatch.
  */
 type Tool<S extends z.ZodType, R> = {
+  /** The name apps show in place of the tool's ID. */
+  title: string;
   description: string;
   schema: S;
   outputSchema?: z.ZodType;

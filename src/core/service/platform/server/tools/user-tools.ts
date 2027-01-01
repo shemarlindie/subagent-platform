@@ -27,6 +27,7 @@ export function userTools(context: ToolContext) {
 
   return {
     app_get_about: tool({
+      title: "Get plugin details",
       readOnly: true,
       description:
         "User interface only: plugin build, SDK versions and local runtime diagnostics.",
@@ -34,12 +35,14 @@ export function userTools(context: ToolContext) {
       run: ({ refresh }) => aboutInfo(c, refresh),
     }),
     app_open_data_directory: tool({
+      title: "Open data folder",
       description:
         "User interface only: open the service data directory in the service host's file manager.",
       schema: z.strictObject({}),
       run: () => openDataDirectory(),
     }),
     app_set_up_sandbox: tool({
+      title: "Set up sandbox",
       description:
         "User interface only: set up the provider's command sandbox on this computer with the option the user pressed. Without an option, wait for a running setup. Returns within 20 seconds.",
       schema: z.strictObject({
@@ -63,6 +66,7 @@ export function userTools(context: ToolContext) {
     ...projectTools(c, owner),
     ...taskTools(context),
     app_set_review_servers: tool({
+      title: "Change servers for project review",
       description:
         "User interface only. Change the server choice on a pending review.",
       schema: groupAnswer
@@ -75,6 +79,7 @@ export function userTools(context: ToolContext) {
     ...panelViewTools(c, owner, host.planUsageProvider),
     app_respond: tool({
       ...responseTool({ ...context, authority: "user" }),
+      title: "Answer request from panel",
       description: "User interface only. Submit the exact pending decision.",
     }),
     ...settingsTools(context),

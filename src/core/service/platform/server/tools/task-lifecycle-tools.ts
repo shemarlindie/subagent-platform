@@ -22,6 +22,7 @@ const archivedOnly = z
 export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
   return {
     set_task_speed: tool({
+      title: "Change task speed",
       description:
         "Set the speed a task uses from its next turn, only when the user asks. Use standard or the ID of one of the model's speeds from list_workers. Faster speeds cost more.",
       schema: taskId.extend({ speed: speedSchema }),
@@ -32,6 +33,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
       },
     }),
     set_tasks_archived: tool({
+      title: "Archive or unarchive tasks",
       description:
         "Archive or restore tasks. If the user means one task and several match, ask which. Archiving skips tasks with pending work. Set stop only when the user asks to stop that work. Otherwise, say why any tasks were skipped and end by asking whether to stop and archive them. Tell the user which messages a stop removed. restore_queued_messages puts them back. sessions covers only the worker's own session. A task listed there as failed was still archived or restored, and a call with only its ID retries the session. Later cleanup can remove worktrees without uncommitted changes. Branches stay.",
       schema: z.strictObject({
@@ -51,11 +53,13 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
 export function taskLifecycleTools(c: Control, owner: string) {
   return {
     app_rename_task: tool({
+      title: "Rename task",
       description: "User interface only: change a task's display title.",
       schema: taskId.extend({ title: z.string().trim().min(1).max(200) }),
       run: (a) => c.rename(owner, a.task_id, a.title),
     }),
     app_set_task_read: tool({
+      title: "Mark task read or unread",
       description:
         "User interface only: record whether the user has read a task's replies, outcomes and requests. read true records them read through event through, the newest event the panel has shown, or through the task's newest event without it. read false marks the task unread until the user next sees it. Returns whether the task is still unread, and through, the newest event the user has read.",
       schema: taskId.extend({
@@ -72,6 +76,7 @@ export function taskLifecycleTools(c: Control, owner: string) {
       },
     }),
     app_mark_task_unread_from: tool({
+      title: "Mark task unread from a message",
       description:
         "User interface only: mark a task unread from event event_id on, so the replies, outcomes and requests from that event are new while earlier events stay read. Returns whether the task is still unread, and through, the newest event the user has read.",
       schema: taskId.extend({ event_id: z.number().int().positive() }),
@@ -84,6 +89,7 @@ export function taskLifecycleTools(c: Control, owner: string) {
       },
     }),
     app_mark_tasks_read: tool({
+      title: "Mark tasks read",
       description:
         "User interface only: record that the user has read every reply, outcome and request of these tasks so far.",
       schema: z.strictObject({
@@ -100,6 +106,7 @@ export function taskLifecycleTools(c: Control, owner: string) {
       },
     }),
     app_set_task_pins: tool({
+      title: "Pin, move, or unpin tasks",
       description:
         "User interface only: pin, move or unpin tasks in the panel's Pinned group, applying each change in turn. pinned: true pins the task or moves it just before the pinned task named by before, or last without one. pinned: false unpins it. Pinning skips archived tasks. Returns task_ids, the tasks changed, and skipped.",
       schema: z.strictObject({
@@ -117,6 +124,7 @@ export function taskLifecycleTools(c: Control, owner: string) {
       run: (a) => c.pins.setPins(owner, a.pins),
     }),
     app_preview_task_deletion: tool({
+      title: "Preview task deletion",
       readOnly: true,
       description:
         "User interface only: preview deletion by task_ids, repository or missing folder paths. Show the user the affected tasks, worktrees, branches and optional provider sessions, including any session trees. Pass the returned confirmation to the matching removal tool.",
@@ -143,6 +151,7 @@ export function taskLifecycleTools(c: Control, owner: string) {
         ),
     }),
     app_delete_tasks: tool({
+      title: "Delete tasks",
       destructive: true,
       description:
         "User interface only: delete the reviewed resources. Pass the confirmation from app_preview_task_deletion with the same task IDs, delete_agent_task and archived_only choices. It first stops the tasks' turns and discards their waiting messages. Refresh the preview if resources change. This can't be undone.",

@@ -67,10 +67,13 @@ export function toolRegistration(d: AnyTool, host: HostAdapter) {
   const panel = d.panel ? host.panel : undefined;
 
   return {
+    title: d.title,
     description: d.description,
     inputSchema: d.schema,
     ...(d.outputSchema ? { outputSchema: d.outputSchema } : {}),
     annotations: {
+      // Claude Code reads the title here, and Codex reads the one above.
+      title: d.title,
       readOnlyHint: d.readOnly === true,
       destructiveHint: d.destructive === true,
       openWorldHint: d.openWorld === true,
