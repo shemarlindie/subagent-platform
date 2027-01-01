@@ -38,6 +38,17 @@ test("pins without a place go to the top in the order given", () => {
     ["c", "new", "a", "b"],
   );
 
-  const last = { ...pin("last"), before: null };
-  assert.deepEqual(reorderPins([], [last, pin("a")]), ["a", "last"]);
+  // Other placements in the same request leave that order alone.
+  assert.deepEqual(
+    reorderPins(
+      [],
+      [
+        { ...pin("last"), before: null },
+        pin("a"),
+        { ...pin("above"), before: "a" },
+        pin("b"),
+      ],
+    ),
+    ["above", "a", "b", "last"],
+  );
 });

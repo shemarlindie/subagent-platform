@@ -183,13 +183,7 @@ export async function openPane($: Engine, on: On) {
         reads.push(through);
 
         return {
-          tasks: [
-            {
-              task_id: task.id,
-              unread: false,
-              through,
-            },
-          ],
+          tasks: [{ task_id: task.id, unread: false, through }],
           skipped: [],
         };
       }

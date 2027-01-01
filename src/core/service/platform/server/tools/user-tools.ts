@@ -15,7 +15,7 @@ import { responseTool } from "./response.ts";
 import { runtimeTools } from "./runtime-tools.ts";
 import { settingsTools } from "./settings-tools.ts";
 import { settingsTransferTools } from "./settings-transfer-tools.ts";
-import { taskLifecycleTools } from "./task-lifecycle-tools.ts";
+import { taskDeletionTools } from "./task-lifecycle-tools.ts";
 import { taskTools } from "./task-tools.ts";
 
 /**
@@ -83,7 +83,7 @@ export function userTools(context: ToolContext) {
     ...settingsTransferTools(context),
     ...activityTools(c, owner),
     app_record_timing: panelTimingTool(),
-    ...taskLifecycleTools(c, owner),
+    ...taskDeletionTools(c, owner),
     ...pendingUpdateTools(c, owner),
   };
 }

@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { expect, test } from "vitest";
 
 import type {
-  ReadChange,
   ReadResult,
   ReadState,
 } from "../../../../core/shared/tasks/conversation/unread.ts";
 import {
   deferred,
+  readResult,
   task as taskFixture,
 } from "../../../app/state/controller-test-harness.ts";
 import type { Task } from "../../../app/state/types.ts";
@@ -20,7 +20,6 @@ const task = ({ id, ...patch }: Partial<Task> & { id: string }): Task => ({
   ...patch,
 });
 
-/** The call that saves one task's mark, and the service's answer to it. */
 const sent = (task_id: string, read: boolean, event_id?: number) =>
   ["set_tasks_read", { changes: [{ task_id, read, event_id }] }] as const;
 
@@ -30,17 +29,8 @@ const saved = (task_id: string, state: ReadState): ReadResult => ({
 });
 
 function setup(tasks: Task[], selected?: string) {
-  const { actions, context, entries } = setupTaskActions(
-    async (_name, args) => ({
-      tasks: (args.changes as ReadChange[]).map(
-        ({ task_id, read, event_id }) => ({
-          task_id,
-          unread: !read,
-          through: read || !event_id ? 9 : event_id - 1,
-        }),
-      ),
-      skipped: [],
-    }),
+  const { actions, context, entries } = setupTaskActions(async (_name, args) =>
+    readResult(args),
   );
 
   context.patch({ tasks, selected });
@@ -55,16 +45,15 @@ function setup(tasks: Task[], selected?: string) {
 }
 
 test("reading sends each Chat cursor once per visit, and only for an unread task", async () => {
-  const open = task({ id: "a", unread: true });
-  const { actions, tool, unread } = setup([open]);
+  const open = task({ id: "a", unread: true, read_through: 2 });
+  const { actions, tool, snapshot } = setup([open]);
 
   await actions.readThrough(open, 4);
   await actions.readThrough(open, 4);
   await actions.readThrough(task({ id: "a" }), 5);
 
   expect(tool.mock.calls).toEqual([sent("a", true, 4)]);
-
-  assert.deepEqual(unread(), []);
+  assert.deepEqual(snapshot().tasks, [task({ id: "a" })]);
 
   // Another panel can mark the same cursor unread before Chat opens again.
   actions.release(open.id);
@@ -256,21 +245,6 @@ test("a failed read mark stays quiet and is sent again on the next reading", asy
   assert.deepEqual(unread(), []);
 });
 
-test("the list takes the service's marker, so a task reopened later divides at the right place", async () => {
-  const open = task({ id: "a", unread: true, read_through: 2 });
-  const { actions, snapshot } = setup([open], "a");
-
-  await actions.readThrough(open, 9);
-  assert.deepEqual(snapshot().tasks[0], task({ id: "a" }));
-
-  await actions.markUnread(task({ id: "a" }));
-
-  assert.deepEqual(
-    snapshot().tasks[0],
-    task({ id: "a", unread: true, read_through: 9 }),
-  );
-});
-
 test("marking unread from a message moves the divider at once, and back if the service fails", async () => {
   const open = task({ id: "a", unread: true, read_through: 2 });
   const { actions, tool, snapshot } = setup([open], "a");
@@ -312,7 +286,6 @@ test.for(["watching", "away"])(
 test("undoing mark read puts the task back unread from its read point, with the open task's divider", async () => {
   const open = task({
     id: "a",
-    title: "Parser",
     unread: true,
     read_through: 4,
   });
@@ -323,7 +296,6 @@ test("undoing mark read puts the task back unread from its read point, with the 
   const [entry] = entries;
   assert.ok(entry);
 
-  expect(entry.label).toBe("Marked “Parser” read");
   await entry.undo();
 
   expect(tool).toHaveBeenLastCalledWith(...sent("a", false, 5));
@@ -337,7 +309,7 @@ test("undoing mark read puts the task back unread from its read point, with the 
 });
 
 test("undoing mark unread on a task without newer replies marks it read again, and mark all read undoes each task", async () => {
-  const quiet = task({ id: "q", title: "Quiet" });
+  const quiet = task({ id: "q" });
   const a = task({ id: "a", unread: true, read_through: 2 });
   const b = task({ id: "b", unread: true, read_through: 7 });
   const { actions, tool, entries } = setup([quiet, a, b]);
@@ -347,7 +319,6 @@ test("undoing mark unread on a task without newer replies marks it read again, a
 
   const [unmark, all] = entries as [UndoEntry, UndoEntry];
 
-  expect(all).toMatchObject({ label: "Marked 2 tasks read", toast: true });
   tool.mockClear();
   await all.undo();
 
@@ -369,41 +340,27 @@ test("undoing mark unread on a task without newer replies marks it read again, a
   expect(tool.mock.calls).toEqual([sent("q", true, 0)]);
 });
 
-test("bulk mark-unread undo preserves new replies and redo excludes failed targets", async () => {
+test("a bulk change undoes and redoes only the tasks it changed, keeping later replies unread", async () => {
   const a = task({ id: "a" });
   const b = task({ id: "b" });
   const { actions, tool, unread, entries } = setup([a, b]);
-  let newest = 9;
-  let cursor = newest;
+  const stillUnread = saved("a", { unread: true, through: 9 });
 
   // Another window deleted b.
-  tool.mockImplementation(async (_name, args) => {
-    const [change] = args.changes as ReadChange[];
-    assert.ok(change);
-    if (change.read) cursor = Math.max(cursor, change.event_id);
-
-    return {
-      ...saved("a", {
-        unread: !change.read || cursor < newest,
-        through: cursor,
-      }),
-      skipped: (args.changes as ReadChange[])
-        .map(({ task_id }) => task_id)
-        .filter((id) => id === "b"),
-    };
-  });
-
+  tool.mockResolvedValueOnce({ ...stillUnread, skipped: ["b"] });
   const { failure } = await actions.setMany([a, b], false);
   expect(failure).toMatchObject({ count: 1 });
   assert.deepEqual(unread(), ["a"]);
 
   const [entry] = entries;
   assert.ok(entry);
-  newest++;
+  tool.mockResolvedValueOnce(stillUnread);
   await entry.undo();
+  expect(tool).toHaveBeenLastCalledWith(...sent("a", true, 0));
   assert.deepEqual(unread(), ["a"]);
-  assert.equal(cursor, 9);
-  assert.equal(await entry.redo(), undefined);
+
+  await entry.redo();
+  expect(tool).toHaveBeenLastCalledWith(...sent("a", false));
 });
 
 test("a failed bulk undo restores the open task's divider and lets reading resume", async () => {

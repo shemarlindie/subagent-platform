@@ -207,13 +207,7 @@ function previewAction(
   if (!task) throw new Error("Task not found");
 
   if (name === "rename_task") {
-    const title = typeof args.title === "string" ? args.title.trim() : "";
-
-    if (!title || title.length > 200) {
-      throw new Error("Task title must contain 1 to 200 characters");
-    }
-
-    task.title = title;
+    task.title = String(args.title);
   } else {
     task.next_speed = String(args.speed);
   }

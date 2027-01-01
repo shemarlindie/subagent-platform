@@ -23,11 +23,8 @@ export type ReadChange =
   | { task_id: string; read: true; event_id: number }
   | { task_id: string; read: false; event_id?: number };
 
-/**
- * What the user has now read of each changed task, and the tasks that no longer
- * exist. `next_step` tells an agent what to do about a task that stays unread.
- */
+/** What the user has now read of each changed task, and the tasks not found. */
 export type ReadResult = {
-  tasks: (ReadState & { task_id: string; next_step?: string })[];
+  tasks: (ReadState & { task_id: string })[];
   skipped: string[];
 };

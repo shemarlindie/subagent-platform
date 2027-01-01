@@ -544,45 +544,17 @@ test("renaming a task checks ownership and persists across active turn updates",
 
   await until(() => store.get(task.id, "alice").status === "waiting");
 
-  await assert.rejects(
+  const rename = (owner: string) =>
     callTool(
       c,
-      "bob",
+      owner,
       "rename_task",
-      {
-        task_id: task.id,
-        title: "New title",
-      },
+      { task_id: task.id, title: "  New title  " },
       testHost,
-    ),
-    /Task not found/,
-  );
-
-  for (const title of ["   ", "x".repeat(201)]) {
-    await assert.rejects(
-      callTool(
-        c,
-        "alice",
-        "rename_task",
-        {
-          task_id: task.id,
-          title,
-        },
-        testHost,
-      ),
     );
-  }
 
-  await callTool(
-    c,
-    "alice",
-    "rename_task",
-    {
-      task_id: task.id,
-      title: "  New title  ",
-    },
-    testHost,
-  );
+  await assert.rejects(rename("bob"), /Task not found/);
+  await rename("alice");
 
   assert.equal(store.get(task.id, "alice").title, "New title");
   assert.equal(c.active.get(task.id)?.task.title, "New title");

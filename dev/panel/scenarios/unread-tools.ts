@@ -2,6 +2,7 @@ import {
   READ_EVENTS,
   type ReadChange,
   type ReadResult,
+  type ReadState,
 } from "../../../src/core/shared/tasks/conversation/unread.ts";
 import { previewTaskEvents, previewTasks } from "./fixtures.ts";
 
@@ -17,7 +18,7 @@ const INITIALLY_UNREAD = new Set([
 
 const PARTLY_READ = "preview-long-chat";
 
-const marks = new Map<string, { unread: boolean; through: number }>();
+const marks = new Map<string, ReadState>();
 
 const newest = (taskId: string) => previewTaskEvents(taskId).at(-1)?.id ?? 0;
 
@@ -57,7 +58,6 @@ export function previewReadState(taskId: string) {
   };
 }
 
-/** Marks fixture tasks read or unread in memory. */
 export function previewUnreadTool(args: Record<string, unknown>): ReadResult {
   const tasks = (args.changes as ReadChange[]).map((change) => {
     const { task_id, read, event_id } = change;

@@ -1,18 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  gt,
-  inArray,
-  max,
-  sql,
-  type SQL,
-} from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, max, sql } from "drizzle-orm";
 
 import type { EventPayloadMap } from "../../../../shared/events/event-contract.ts";
 import type {
@@ -20,7 +9,7 @@ import type {
   OptionalPayloadEvent,
 } from "../../../../shared/events/event-types.ts";
 import type { Event } from "../../../../shared/events/types.ts";
-import { type ReadState } from "../../../../shared/tasks/conversation/unread.ts";
+import type { ReadState } from "../../../../shared/tasks/conversation/unread.ts";
 import { type Task } from "../../../../shared/tasks/model.ts";
 import type { ReadCompletedPaging } from "../../../../shared/tasks/read-completed-pages.ts";
 import { now } from "../../../../shared/time.ts";
@@ -393,38 +382,6 @@ export class Store {
     if (!state) throw new Error("Task not found");
 
     return state;
-  }
-
-  /**
-   * Records that the owner has read a task through event `through`, or its
-   * newest event without one. It never moves back, never passes the newest
-   * event and clears the task's unread mark.
-   */
-  markRead(t: Task, through?: number) {
-    const newest = this.lastEventId(t.id);
-    const read = Math.min(through ?? newest, newest);
-
-    this.mark(t, false, sql`max(${tasks.last_read_event_id}, ${read})`);
-  }
-
-  /**
-   * Marks a task unread, from event `from` on when given, even when that moves
-   * the read point back.
-   */
-  markUnread(t: Task, from?: number) {
-    this.mark(t, true, from && Math.min(from - 1, this.lastEventId(t.id)));
-  }
-
-  private mark(t: Task, unread: boolean, through?: number | SQL) {
-    this.recordEffect(() => {
-      this.orm
-        .update(tasks)
-        .set({ marked_unread: unread, last_read_event_id: through })
-        .where(eq(tasks.id, t.id))
-        .run();
-
-      this.markChanged(t.owner);
-    });
   }
 
   /** The id of a task's `task.turn_ended` event for a turn; absent until it ends. */

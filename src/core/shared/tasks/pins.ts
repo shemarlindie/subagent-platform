@@ -1,7 +1,7 @@
 /**
  * A pin change. A pinned task goes just before `before`, or last when that is
- * null or not pinned. Without `before`, it goes to the top, below any the same
- * request already put there. Unpinning ignores `before`.
+ * null or not pinned. Without `before`, it goes to the top, just below the last
+ * one these changes put there. Unpinning ignores `before`.
  */
 export type TaskPin = {
   task_id: string;
@@ -18,7 +18,7 @@ export type PinResult = { task_ids: string[]; skipped: string[] };
  */
 export function reorderPins(order: string[], pins: TaskPin[]) {
   const next = order.slice();
-  let top = 0;
+  let top = "";
 
   for (const { task_id, pinned, before } of pins) {
     const from = next.indexOf(task_id);
@@ -26,12 +26,12 @@ export function reorderPins(order: string[], pins: TaskPin[]) {
     if (!pinned) continue;
 
     if (before === undefined) {
-      next.splice(top++, 0, task_id);
-      continue;
+      next.splice(next.indexOf(top) + 1, 0, task_id);
+      top = task_id;
+    } else {
+      const to = before === null ? -1 : next.indexOf(before);
+      next.splice(to < 0 ? next.length : to, 0, task_id);
     }
-
-    const to = before === null ? -1 : next.indexOf(before);
-    next.splice(to < 0 ? next.length : to, 0, task_id);
   }
 
   return next;

@@ -193,7 +193,7 @@ export class UnreadActions {
   }
 
   markUnread(task: Task) {
-    return this.remember(task, unreadFrom(), "unread", clearFlag);
+    return this.remember(task, unreadFrom(), "unread");
   }
 
   /** Undo stops at the cursor the reader saw, even if they leave Chat. */

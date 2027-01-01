@@ -373,20 +373,15 @@ test("marking listed tasks read leaves later replies and other owners' tasks alo
       { task_id: theirs.id, ...change },
     ),
   ).toEqual({
-    tasks: [
-      {
-        task_id: mine.id,
-        unread: true,
-        through: first.id,
-        next_step: expect.any(String),
-      },
-    ],
+    tasks: [{ task_id: mine.id, unread: true, through: first.id }],
     skipped: [theirs.id],
+    next_step: expect.any(String),
   });
+
+  expect(store.readState(theirs.id).through).toBe(0);
 
   await mark({ task_id: mine.id, read: true, event_id: second.id });
   expect(await unread()).toEqual([]);
-  // A read needs the last event it covers.
   await expect(mark({ task_id: mine.id, read: true })).rejects.toThrow();
   await mark({ task_id: mine.id, read: false });
   expect(await unread()).toEqual([[mine.id, second.id]]);

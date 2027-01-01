@@ -2,8 +2,8 @@ import { z } from "zod";
 
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import { speedSchema } from "../../../../shared/providers/speed.ts";
-import type { ReadResult } from "../../../../shared/tasks/conversation/unread.ts";
 import type { Control } from "../../../features/tasks/runtime/control.ts";
+import { setTasksRead } from "../../../features/tasks/storage/task-read-state.ts";
 import {
   deletionConfirmation,
   missingRepositories,
@@ -19,7 +19,6 @@ const archivedOnly = z
   .optional()
   .describe("Refuse if any of task_ids is no longer archived.");
 
-/** The tools the agent and the panel share for how the user keeps tasks. */
 export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
   return {
     rename_task: tool({
@@ -38,8 +37,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
       schema: z.strictObject({
         pins: z
           .array(
-            z.strictObject({
-              task_id: z.string(),
+            taskId.extend({
               pinned: z.boolean(),
               before: z
                 .string()
@@ -62,8 +60,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
         changes: z
           .array(
             z.union([
-              z.strictObject({
-                task_id: z.string(),
+              taskId.extend({
                 read: z.literal(true),
                 event_id: z
                   .number()
@@ -73,8 +70,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
                     "The last event to count as read: last_activity from list_tasks with mode compact, or next_cursor from list_messages.",
                   ),
               }),
-              z.strictObject({
-                task_id: z.string(),
+              taskId.extend({
                 read: z.literal(false),
                 event_id: z
                   .number()
@@ -90,36 +86,21 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
           .min(1)
           .max(1000),
       }),
-      run: (a) =>
-        c.store.transaction(() => {
-          const result: ReadResult = { tasks: [], skipped: [] };
+      run: (a) => {
+        const result = setTasksRead(c.store, owner, a.changes);
 
-          for (const { task_id, read, event_id } of a.changes) {
-            const t = c.store.find(task_id, owner);
+        const stillUnread =
+          a.changes.some(({ read }) => read) &&
+          result.tasks.some(({ unread }) => unread);
 
-            if (!t) {
-              result.skipped.push(task_id);
-              continue;
-            }
-
-            if (read) c.store.markRead(t, event_id);
-            else c.store.markUnread(t, event_id);
-
-            const state = c.store.readState(task_id);
-
-            result.tasks.push({
-              task_id,
-              ...state,
-              ...(read &&
-                state.unread && {
-                  next_step:
-                    "It has later activity the user hasn't seen. Leave it unread and tell them.",
-                }),
-            });
-          }
-
-          return result;
-        }),
+        return {
+          ...result,
+          ...(stillUnread && {
+            next_step:
+              "Any task marked read that is still unread has later activity the user hasn't seen. Leave it unread and tell them.",
+          }),
+        };
+      },
     }),
     set_task_speed: tool({
       description:
@@ -144,8 +125,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
   };
 }
 
-/** App-only tools for deleting tasks. */
-export function taskLifecycleTools(c: Control, owner: string) {
+export function taskDeletionTools(c: Control, owner: string) {
   return {
     app_preview_task_deletion: tool({
       readOnly: true,
