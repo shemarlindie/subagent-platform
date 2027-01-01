@@ -3,27 +3,29 @@ import type {
   TaskDeletionTarget,
 } from "../../../../shared/tasks/deletion-contract.ts";
 
-/** One line per task. Claude Code's terminal shows few lines and cuts their ends. */
-function deletionEffects(target: TaskDeletionTarget) {
-  const { title, pending, worktree, branch } = target;
-  const queued = pending?.queued.length;
+/** Keeps the ID and any warning ahead of the title, which can be long. */
+function taskLine(target: TaskDeletionTarget) {
   const kept = target.retainedWorktree;
 
-  const effects = [
-    pending?.turn && "stops its current turn",
-    queued && `discards its queued messages (${queued})`,
-    worktree && "deletes its worktree with any uncommitted changes",
-    branch && "deletes its branch",
+  return [
+    "- " + target.id,
+    target.worktreeWarning,
+    JSON.stringify(target.title),
+    target.pending && "pending work",
+    target.worktree && "worktree",
+    target.branch && "branch",
     kept &&
       `keeps ${[kept.worktree, kept.branch].filter(Boolean).join(" and ")}, which can't be verified`,
-  ].filter(Boolean);
-
-  const name = "- " + JSON.stringify(title);
-
-  return effects.length ? `${name}: ${effects.join(", ")}` : name;
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
-/** Asks the user to approve deleting exactly what the preview lists. */
+/**
+ * Asks the user to approve deleting exactly what the preview lists. The first
+ * line covers everything that can be lost, because Claude Code's terminal cuts
+ * long lines and lists, and work can start while the prompt is open.
+ */
 export function deletionPrompt({
   tasks,
   includeSession,
@@ -33,20 +35,14 @@ export function deletionPrompt({
   // Only a worker session that can't be verified leaves a preview unconfirmable.
   if (!confirmation) throw new Error(sessionDeletion.message);
 
-  const [subject, history, sessions] =
-    tasks.length === 1
-      ? ["this task", "its history", "worker session"]
-      : [`these ${tasks.length} tasks`, "their history", "worker sessions"];
-
-  const deleted = includeSession
-    ? `${subject}, ${history}, ${sessions}, and any child sessions`
-    : `${subject} and ${history}`;
+  const count = tasks.length === 1 ? "1 task" : `${tasks.length} tasks`;
+  const sessions = includeSession ? ", worker and child sessions" : "";
 
   return {
     confirmation_required: {
       message: [
-        `Permanently delete ${deleted}?`,
-        ...tasks.map(deletionEffects),
+        `Permanently delete ${count}${sessions}, pending work, branches, uncommitted worktree changes, worktrees, and history?`,
+        ...tasks.map(taskLine),
       ].join("\n"),
       answer: {
         task_ids: tasks.map((task) => task.id),

@@ -978,7 +978,6 @@ test("chat deletes only the tasks the user confirmed, unless they changed", asyn
   const { c, task, connectProxy } = await changeService(t, "ac-chat-delete-");
   const client = await connectProxy();
   for (const id of ["first", "second"]) c.store.save(task(id, "local"));
-  const first = { ...task("first", "local"), title: "Renamed" };
   const left = () => c.store.all().map(({ id }) => id);
 
   const remove = (answer: () => ElicitResult) => {
@@ -1000,7 +999,7 @@ test("chat deletes only the tasks the user confirmed, unless they changed", asyn
   ]);
 
   const changed = await remove(() => {
-    c.store.save(first);
+    c.store.save({ ...task("first", "local"), title: "Renamed" });
 
     return confirm();
   });

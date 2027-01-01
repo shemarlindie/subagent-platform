@@ -35,9 +35,8 @@ one decision. If the host can't confirm or an API client receives
 `confirmation_required`, follow `next_step`. A parent can approve a group only
 with delegation and consent for every task.
 
-`delete_tasks` always needs the user's confirmation, which the stdio proxy
-requests the same way. An API client receives `confirmation_required`, and the
-user can delete the tasks in the panel.
+`delete_tasks` always needs the same confirmation, or **Delete task** in the
+panel.
 
 Start `description` with a short title line and a blank line, then the full
 worker request. The task title is the first sentence of that line, cut to 120

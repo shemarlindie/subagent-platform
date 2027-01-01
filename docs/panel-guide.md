@@ -205,8 +205,8 @@ still lists a moved worktree's branch as checked out, the branch appears under
 includes child sessions and generated images. If deletion stops partway through,
 you can retry the remaining items.
 
-[In chat](#ask-in-chat), you first confirm a list of the tasks and what goes
-with them. The worker's session stays unless you ask to delete it too.
+[In chat](#ask-in-chat), you confirm before anything is deleted, and the
+worker's session stays unless you ask to delete it too.
 
 ### Work with several tasks in Codex
 

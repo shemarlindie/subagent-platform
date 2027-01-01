@@ -19,18 +19,7 @@ const archivedOnly = z
   .optional()
   .describe("Refuse if any of task_ids is no longer archived.");
 
-/** What deleting reviewed tasks takes, from the panel or a host confirmation. */
-export const reviewedDeletion = z.strictObject({
-  task_ids: taskIds,
-  delete_agent_task: z.boolean().default(false),
-  archived_only: archivedOnly,
-  confirmation: deletionConfirmation,
-});
-
-/**
- * The agent's tools for a task's speed, archive state, and deletion. The panel
- * shares the first two.
- */
+/** The agent's tools for a task's speed, archive state, and deletion. */
 export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
   return {
     set_task_speed: tool({
@@ -57,9 +46,9 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
     delete_tasks: tool({
       description:
         "Permanently delete tasks, only when the user asks to delete them. To archive or clean up, use set_tasks_archived. Name the tasks in your reply, then call this. The host asks the user to confirm. If it can't, point them to Delete task in the panel. Set delete_agent_task only if the user also asks to delete the workers' own sessions.",
-      schema: reviewedDeletion.pick({
-        task_ids: true,
-        delete_agent_task: true,
+      schema: z.strictObject({
+        task_ids: taskIds,
+        delete_agent_task: z.boolean().default(false),
       }),
       run: async (a) =>
         deletionPrompt(
@@ -171,7 +160,12 @@ export function taskLifecycleTools(c: Control, owner: string) {
       destructive: true,
       description:
         "User interface only: delete the reviewed resources. Pass the confirmation from app_preview_task_deletion with the same task IDs, delete_agent_task and archived_only choices. It first stops the tasks' turns and discards their waiting messages. Refresh the preview if resources change. This can't be undone.",
-      schema: reviewedDeletion,
+      schema: z.strictObject({
+        task_ids: taskIds,
+        delete_agent_task: z.boolean().default(false),
+        archived_only: archivedOnly,
+        confirmation: deletionConfirmation,
+      }),
       run: (a) =>
         c.delete(
           owner,

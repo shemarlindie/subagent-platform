@@ -3,7 +3,6 @@ import { z } from "zod";
 import { groupAnswer } from "../../../../shared/projects/project-review.ts";
 import { projectManager } from "../../../features/projects/projects.ts";
 import { tool, type ToolContext } from "./definition.ts";
-import { reviewedDeletion } from "./task-lifecycle-tools.ts";
 
 const pair = groupAnswer.shape.requests.element;
 
@@ -22,15 +21,6 @@ const accessAnswer = z.strictObject({
   type: z.literal("project_access"),
   request_id: pair.shape.request_id,
   approved: z.boolean(),
-});
-
-/** Only project decisions and deletions can be forwarded through a host confirmation. */
-export const confirmationRequired = z.object({
-  confirmation_required: z.object({
-    message: z.string(),
-    answer: z.union([accessAnswer, groupAnswer, reviewedDeletion]),
-  }),
-  next_step: z.string(),
 });
 
 const project = groupAnswer.extend({ type: z.literal("project_review") });
