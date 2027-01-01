@@ -48,13 +48,15 @@ If your tasks are missing, check that the service uses the same
 
 ### Resolve uncertain messages and Codex crashes
 
-These controls are in the Codex panel, for tasks that Codex works on:
+For tasks that Codex works on, ask in chat why the task stopped and what to do
+next, or use the Codex panel:
 
-- **Codex may already have received a message:** choose **Send again** or
-  **Don’t resend**. Later messages wait for your choice.
+- **Codex may already have received a message:** ask to send it again or drop
+  it, or choose **Send again** or **Don’t resend**. Sending it again can repeat
+  its work. Later messages wait for your choice.
 - **Codex exited or didn't stop cleanly:** a command it started may still be
-  running. Check for one, then choose **Retry turn**. Until then, the queue
-  stays paused, and archiving the task keeps its worktree.
+  running. Check for one, then ask to retry or choose **Retry turn**. Until
+  then, the queue stays paused, and archiving the task keeps its worktree.
 
 ## Updates and service handoff
 

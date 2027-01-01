@@ -26,6 +26,7 @@ in a Claude Code or Codex chat:
 | Check on your tasks        | "How are the reviews going?" or "What did I miss?"                           |
 | Follow up or steer         | "Have Codex fix the issues it found." or "Tell it to skip the tests."        |
 | Stop a task                | "Stop the checkout audit."                                                   |
+| Recover a stopped task     | "Why did the audit stop?" or "Send that message again."                      |
 | Manage queued messages     | "Move the third message to the front." or "Remove the last one."             |
 | Archive or restore tasks   | "Archive the finished tasks."                                                |
 | Find an earlier task       | "Find the task about the login redirect."                                    |

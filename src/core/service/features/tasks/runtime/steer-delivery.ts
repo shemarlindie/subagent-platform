@@ -31,7 +31,7 @@ export function rejectedSteer(store: Store, t: Task, id: string) {
   }
 }
 
-/** Resolve the first uncertain delivery after checking user authority and previous decisions. */
+/** Resolve the first uncertain delivery after checking previous decisions. */
 export function decideDelivery(
   store: Store,
   t: Task,

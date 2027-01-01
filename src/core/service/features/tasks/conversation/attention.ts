@@ -13,6 +13,7 @@ import {
 import { stopped } from "../../../../shared/tasks/task-status.ts";
 import { blockedOnUser } from "../../../../shared/tasks/wrap-up.ts";
 import type { Control } from "../runtime/control.ts";
+import { followUpHeld } from "../runtime/send-acceptance.ts";
 import { uncertainSteer } from "../runtime/steer-delivery.ts";
 import { compactTasks } from "../storage/task-pages.ts";
 import type { TaskFilters } from "../storage/task-rows.ts";
@@ -51,7 +52,7 @@ function heldStep(
   if (uncertain) {
     return {
       next_step:
-        "The worker may already have received held_message. The user decides in the panel whether to send it again.",
+        "The worker may already have received held_message, so sending it again could do the work twice. Ask the user whether to send it again or drop it, then use resolve_steer_delivery.",
       held_message: {
         message_id: uncertain.id,
         message: snippet(uncertain.message),
@@ -68,6 +69,10 @@ function heldStep(
         : RESUME,
   };
 }
+
+/** Tells the agent how to release a task that holds its messages. */
+export const heldAttention = (c: Control, task: Task) =>
+  followUpHeld(task) ? { attention: waitingOn(c, task) } : {};
 
 /** What the task can't go on without. */
 export function waitingOn(

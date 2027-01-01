@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 
-import { test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { reportedSpeed } from "../../../../shared/providers/speed.ts";
-import type { InputAuthority } from "../../../../shared/tasks/model.ts";
 import { callTool } from "../../../platform/server/tools.ts";
 import type { ProviderProjectSettings } from "../../providers/project-settings.ts";
 import { RunError } from "../../providers/run-error.ts";
@@ -191,22 +190,32 @@ test.each([true, false])(
         /Resolve/,
       );
 
-      const args = { task_id: task.id, message_id: first.message_id, resend };
+      const message_id = first.message_id;
 
-      const resolve = (authority: InputAuthority) =>
+      const call = (name: string, args: Record<string, unknown>) =>
         callTool(
           resumed,
           "alice",
-          "app_resolve_steer_delivery",
-          args,
+          name,
+          { task_id: task.id, ...args },
           testHost,
-          authority,
+          "parent",
         );
 
-      await assert.rejects(resolve("parent"), /user interface/);
-      // Replaying the decision must not deliver the message twice.
-      await resolve("user");
-      await resolve("user");
+      // An ordinary message waits behind the hold and learns what it is.
+      expect(await call("send_message", { message: "last" })).toMatchObject({
+        state: "queued",
+        attention: { held_message: { message_id, message: "first" } },
+      });
+
+      assert.equal(run.mock.calls.length, 1);
+
+      // The first decision stands, so a second can't deliver the message again.
+      for (const choice of [resend, !resend]) {
+        expect(
+          await call("resolve_steer_delivery", { message_id, resend: choice }),
+        ).toMatchObject({ resent: resend });
+      }
 
       await until(
         () => resumed.store.get(task.id, "alice").status === "completed",
@@ -219,7 +228,7 @@ test.each([true, false])(
 
       assert.deepEqual(
         resumed.store.messages.delivered(task.id).map((m) => m.message),
-        resend ? ["first", "later"] : ["later"],
+        resend ? ["first", "later", "last"] : ["later", "last"],
       );
     } finally {
       await resumed.close();

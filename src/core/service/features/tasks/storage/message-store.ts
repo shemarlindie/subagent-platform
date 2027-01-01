@@ -318,15 +318,15 @@ export class MessageStore {
     );
   }
 
-  /** Whether the user already decided about a steer's uncertain delivery. */
-  decided(taskId: string, messageId: string) {
+  /** The user's decision about a steer's uncertain delivery, if they made one. */
+  resent(taskId: string, messageId: string) {
     const row = this.orm
       .select({ resend: taskMessages.resend })
       .from(taskMessages)
       .where(this.row(taskId, messageId))
       .get();
 
-    return !!row && row.resend !== null;
+    return row?.resend ?? undefined;
   }
 
   /** Records the user's decision: resend it as `submissionId`, or drop it. */
