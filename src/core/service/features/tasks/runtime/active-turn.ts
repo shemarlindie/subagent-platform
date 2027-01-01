@@ -30,7 +30,7 @@ export class ActiveTurn {
     this.input = new PendingInput(
       task,
       control.store,
-      control.providers.get(task.provider)?.taskPolicy,
+      () => control.provider(task.provider).taskPolicy,
       this.abort.signal,
     );
   }

@@ -124,7 +124,7 @@ test("parent cannot increase native permissions or grant itself decision authori
       testHost,
       "parent",
     ),
-    /exceeds the user-approved native mode/,
+    /Only the user can broaden/,
   );
 
   await assert.rejects(
@@ -152,7 +152,7 @@ test("parent cannot increase native permissions or grant itself decision authori
       testHost,
       "parent",
     ),
-    /exceeds the user-approved native mode/,
+    /Only the user can broaden/,
   );
 
   for (const permission_mode of ["plan", "dontAsk"]) {
@@ -189,7 +189,7 @@ test("parent cannot increase native permissions or grant itself decision authori
       testHost,
       "parent",
     ),
-    /exceeds the user-approved native mode/,
+    /Only the user can broaden/,
   );
 
   c.settings.update(

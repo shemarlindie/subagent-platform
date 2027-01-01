@@ -1,10 +1,10 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { task as runningTask } from "../../../../shared/tasks/activity/activity-timeline-test-harness.ts";
-import type { ProviderTaskPolicy } from "../../providers/task-policy.ts";
+import { executionTaskPolicy } from "../../providers/task-policy.ts";
 import { captureTiming } from "../runtime/timing-test-harness.ts";
 import { testStore } from "../storage/store-test-harness.ts";
-import { PendingInput } from "./pending-input.ts";
+import { PendingInput, UNEXPECTED_ANSWER } from "./pending-input.ts";
 
 /** Lets pending requests take their turn without moving the clock. */
 async function settle() {
@@ -20,15 +20,10 @@ async function setup() {
   const task = runningTask("running");
   store.save(task);
 
-  const policy = {
-    inputKind: () => "permission",
-    decideInput: () => undefined,
-  } as unknown as ProviderTaskPolicy;
-
   const input = new PendingInput(
     task,
     store,
-    policy,
+    () => executionTaskPolicy,
     new AbortController().signal,
   );
 
@@ -127,7 +122,7 @@ test("cancelling shown requests clears them and lets the next request take its t
   expect(saved.waiting_reason).toBeUndefined();
 
   expect(() => input.submit({ approved: true, authority: "user" })).toThrow(
-    "No active input request",
+    UNEXPECTED_ANSWER,
   );
 });
 

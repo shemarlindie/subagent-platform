@@ -47,9 +47,7 @@ export function claudeStartOptions(context: TaskPreparation, provider: string) {
     authority !== "user" &&
     exceedsPermission(resolved.mode, claude.permission_mode)
   ) {
-    throw new Error(
-      "Task permission mode exceeds the user-approved native mode",
-    );
+    throw new Error("Only the user can broaden the Claude permission mode.");
   }
 
   const approval_decider = approvalDecider(context, requested.approval_decider);

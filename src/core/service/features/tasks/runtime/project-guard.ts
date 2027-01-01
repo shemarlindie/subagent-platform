@@ -5,6 +5,9 @@ export type ProjectAccess = {
   check?: () => void;
 };
 
+const stoppedByRemoval =
+  "Removing this project stopped the request. Try again once the removal finishes.";
+
 type ProjectStart = { paths: string[]; stopped: boolean };
 
 /**
@@ -33,7 +36,7 @@ export class ProjectGuard {
       checkApproval?.();
 
       if (start.stopped) {
-        throw new Error("Project task data is being deleted");
+        throw new Error(stoppedByRemoval);
       }
     };
 
@@ -48,7 +51,7 @@ export class ProjectGuard {
 
   checkAvailable(paths: string[]) {
     if (paths.some((path) => this.removing.has(path))) {
-      throw new Error("Project task data is being removed");
+      throw new Error(stoppedByRemoval);
     }
   }
 

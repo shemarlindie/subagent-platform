@@ -34,7 +34,7 @@ test("stale lock recovery requires an absent process and malformed lock fails cl
   const release = await lease(dir);
   release();
   await writeFile(join(dir, "service.pid"), "not-a-pid");
-  await assert.rejects(lease(dir), /Invalid service lock/);
+  await assert.rejects(lease(dir), /service lock is invalid/);
 });
 
 test("reclaims a lock left by this PID before a new lease was acquired", async (t) => {
