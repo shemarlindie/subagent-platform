@@ -34,7 +34,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
       },
     }),
     set_task_pins: tool({
-      title: "Pin, move, or unpin tasks",
+      title: "Change pinned tasks",
       description:
         "Pin, move or unpin tasks in the user's task list. Put all the changes in one call, which applies them in turn. First read each pin_position from list_tasks with mode compact, pinned true and conversation_id null, since the user and other chats change the same list. Send only the tasks the user asked to move. The others shift to make room. Archived tasks can't be pinned and come back in skipped.",
       schema: z.strictObject({
@@ -60,7 +60,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
       run: (a) => c.pins.setPins(owner, a.pins),
     }),
     set_tasks_read: tool({
-      title: "Mark tasks read or unread",
+      title: "Change read status",
       description:
         "Mark tasks read or unread for the user, only when they ask. Reading a task yourself doesn't mark it read. Deleted tasks come back in skipped.",
       schema: z.strictObject({
@@ -125,7 +125,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
       },
     }),
     set_tasks_archived: tool({
-      title: "Archive or unarchive tasks",
+      title: "Change archive status",
       description:
         "Archive or restore tasks. If the user means one task and several match, ask which. Archiving skips tasks with pending work. Set stop only when the user asks to stop that work. Otherwise, say why any tasks were skipped and end by asking whether to stop and archive them. Tell the user which messages a stop removed. restore_queued_messages puts them back. sessions covers only the worker's own session. A task listed there as failed was still archived or restored, and a call with only its ID retries the session. Later cleanup can remove worktrees without uncommitted changes. Branches stay.",
       schema: z.strictObject({

@@ -95,7 +95,7 @@ export function agentQueueTools({ c, owner }: ToolContext) {
       run: (a) => queueState(c.resumeQueue(owner, a.task_id)),
     }),
     resolve_steer_delivery: tool({
-      title: "Resend or drop held message",
+      title: "Resolve held message",
       description:
         "Send the held_message in a task's attention again, or drop it, as the user chose. Tell them which message it was. If attention remains, follow it, since nothing runs until then.",
       schema: queuedMessage.extend({ resend: z.boolean() }),
