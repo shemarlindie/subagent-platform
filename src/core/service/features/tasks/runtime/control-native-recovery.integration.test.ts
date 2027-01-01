@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
 
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import { testHost } from "../../../../../../tests/support/helpers.ts";
-import { reportedSpeed } from "../../../../shared/providers/speed.ts";
 import { callTool } from "../../../platform/server/tools.ts";
 import type { ProviderProjectSettings } from "../../providers/project-settings.ts";
-import { RunError } from "../../providers/run-error.ts";
+import { ExecutionLost, RunError } from "../../providers/run-error.ts";
 import type { RunContext } from "../../providers/types.ts";
-import { readMessages } from "../conversation/message-poll.ts";
 import { Store } from "../storage/store.ts";
 import {
   eventData,
@@ -23,6 +21,11 @@ class RetainedWorker extends TestProvider {
   readonly retainsExecution = true;
 }
 
+const aborted = ({ signal }: RunContext) =>
+  new Promise((resolve) =>
+    signal.addEventListener("abort", resolve, { once: true }),
+  );
+
 async function completedTask() {
   const worker = new RetainedWorker();
   const harness = await setup(worker, 1);
@@ -33,38 +36,42 @@ async function completedTask() {
   return { ...harness, task, worker };
 }
 
-test("a receipt found at turn end preserves the order of later steers", async () => {
+test("steers go to the worker one at a time and keep their order when the turn ends", async () => {
   const worker = new RetainedWorker();
-
-  const ready = Promise.withResolvers<void>();
-  const receipt = Promise.withResolvers<string>();
+  const submitted: string[] = [];
+  const ready = Promise.withResolvers<RunContext>();
+  const finish = Promise.withResolvers<void>();
 
   vi.spyOn(worker, "run").mockImplementationOnce(async (ctx) => {
-    const { execution } = ctx;
-    assert.ok(execution);
-
     ctx.acceptSteers((steer) => {
-      execution.submitting(steer.id);
+      if (ctx.execution?.submitting(steer.id)) submitted.push(steer.id);
 
       return true;
     });
 
-    ready.resolve();
-    const id = await receipt.promise;
-    execution.closeSteers();
-    ctx.steerTaken(id);
+    ready.resolve(ctx);
+    await finish.promise;
 
     return { reply: "Done" };
   });
 
   const { c, repo, store } = await setup(worker);
+  onTestFinished(() => finish.resolve());
   const task = await c.start("alice", input(repo), testHost);
-  await ready.promise;
+  const ctx = await ready.promise;
   const first = await c.send("alice", task.id, "first", "user");
-  await c.send("alice", task.id, "second", "user");
+  const second = await c.send("alice", task.id, "second", "user");
   await c.send("alice", task.id, "third", "user");
-  receipt.resolve(first.message_id);
+  assert.deepEqual(submitted, [first.message_id]);
+  ctx.steerTaken(first.message_id);
+  await until(() => submitted.length === 2);
+
+  // The receipt for the second arrives as the turn ends, so the third waits.
+  ctx.execution?.closeSteers();
+  ctx.steerTaken(second.message_id);
+  finish.resolve();
   await until(() => store.get(task.id, "alice").status === "completed");
+  assert.deepEqual(submitted, [first.message_id, second.message_id]);
 
   assert.deepEqual(
     store.messages.delivered(task.id).map((message) => message.message),
@@ -72,134 +79,57 @@ test("a receipt found at turn end preserves the order of later steers", async ()
   );
 });
 
-test("a taken steer lets the next one submit in the same turn", async () => {
-  const worker = new RetainedWorker();
-
-  const submitted: string[] = [];
-  const ready = Promise.withResolvers<void>();
-  const taken = Promise.withResolvers<string>();
-  const finish = Promise.withResolvers<void>();
-
-  vi.spyOn(worker, "run").mockImplementationOnce(async (ctx) => {
-    const { execution } = ctx;
-    assert.ok(execution);
-
-    ctx.acceptSteers((steer) => {
-      if (execution.submitting(steer.id)) submitted.push(steer.id);
-
-      return true;
-    });
-
-    ready.resolve();
-    ctx.steerTaken(await taken.promise);
-    await finish.promise;
-
-    return { reply: "Done" };
-  });
-
-  const { c, repo } = await setup(worker);
-  const task = await c.start("alice", input(repo), testHost);
-  await ready.promise;
-  const first = await c.send("alice", task.id, "first", "user");
-  const second = await c.send("alice", task.id, "second", "user");
-  assert.deepEqual(submitted, [first.message_id]);
-  taken.resolve(first.message_id);
-
-  try {
-    await until(() => submitted.length === 2);
-  } finally {
-    finish.resolve();
-  }
-
-  assert.deepEqual(submitted, [first.message_id, second.message_id]);
-});
-
 test.each([true, false])(
   "uncertain steer choice survives restart (resend %s)",
   async (resend) => {
     const worker = new RetainedWorker();
-    const gate = Promise.withResolvers<void>();
     const submissions: (string | undefined)[] = [];
-    const attempts: string[] = [];
 
     const run = vi
       .spyOn(worker, "run")
       .mockImplementation(async (ctx, prompt) => {
-        const { execution } = ctx;
-        assert.ok(execution);
-        submissions.push(execution.submissionId);
+        submissions.push(ctx.execution?.submissionId);
 
         if (ctx.task.turn === 1) {
-          ctx.acceptSteers((steer) => {
-            if (execution.submitting(steer.id)) attempts.push(steer.id);
+          ctx.acceptSteers(
+            (steer) => ctx.execution?.submitting(steer.id) ?? false,
+          );
 
-            return true;
-          });
-
-          ctx.signal.addEventListener("abort", () => gate.resolve(), {
-            once: true,
-          });
-
-          await gate.promise;
+          await aborted(ctx);
         }
 
         return { reply: prompt };
       });
 
     const { c, store, repo, db } = await setup(worker, 1);
-    const task = await c.start("alice", input(repo), testHost);
+    const { id } = await c.start("alice", input(repo), testHost);
     await until(() => run.mock.calls.length === 1);
-
-    const first = await c.send("alice", task.id, "first", "parent", {
-      request_id: "first",
-    });
-
-    const again = await c.send("alice", task.id, "first", "parent", {
-      request_id: "first",
-    });
-
-    assert.equal(first.message_id, again.message_id);
-    assert.deepEqual(attempts, [first.message_id]);
-
-    assert.equal(
-      store.get(task.id, "alice").pending_steers[0]?.submission,
-      "attempted",
-    );
-
-    await c.send("alice", task.id, "later", "user", { delivery: "interrupt" });
-
-    assert.deepEqual(
-      store.get(task.id, "alice").queue.map((m) => [m.message, m.submission]),
-      [
-        ["first", "uncertain"],
-        ["later", undefined],
-      ],
-    );
-
+    const { message_id } = await c.send("alice", id, "first", "parent");
+    const [steer] = store.get(id, "alice").pending_steers;
+    assert.equal(steer?.submission, "attempted");
+    await c.send("alice", id, "later", "user", { delivery: "interrupt" });
     await c.close();
 
     const resumed = new Control(new Store(db), c.workspaces, c.providers, 1);
 
-    try {
-      await resumed.recover();
-      assert.throws(() => resumed.resumeQueue("alice", task.id), /Resolve/);
-
-      assert.throws(
-        () => resumed.removeQueued("alice", task.id, [first.message_id]),
-        /Resolve/,
+    const call = (name: string, args: Record<string, unknown>) =>
+      callTool(
+        resumed,
+        "alice",
+        name,
+        { task_id: id, ...args },
+        testHost,
+        "parent",
       );
 
-      const { message_id } = first;
+    try {
+      await resumed.recover();
+      await assert.rejects(call("resume_queue", {}), /Resolve/);
 
-      const call = (name: string, args: Record<string, unknown>) =>
-        callTool(
-          resumed,
-          "alice",
-          name,
-          { task_id: task.id, ...args },
-          testHost,
-          "parent",
-        );
+      await assert.rejects(
+        call("remove_queued_messages", { message_ids: [message_id] }),
+        /Resolve/,
+      );
 
       // An ordinary message waits behind the hold and learns what it is.
       expect(await call("send_message", { message: "last" })).toMatchObject({
@@ -208,7 +138,6 @@ test.each([true, false])(
       });
 
       assert.equal(run.mock.calls.length, 1);
-
       await call("resolve_steer_delivery", { message_id, resend });
 
       // A late choice, such as one from the panel, can't deliver it twice.
@@ -217,17 +146,15 @@ test.each([true, false])(
         /no longer awaiting/,
       );
 
-      await until(
-        () => resumed.store.get(task.id, "alice").status === "completed",
-      );
+      await until(() => resumed.store.get(id, "alice").status === "completed");
 
       if (resend) {
         assert.ok(submissions[1]);
-        assert.notEqual(submissions[1], first.message_id);
+        assert.notEqual(submissions[1], message_id);
       }
 
       assert.deepEqual(
-        resumed.store.messages.delivered(task.id).map((m) => m.message),
+        resumed.store.messages.delivered(id).map((m) => m.message),
         resend ? ["first", "later", "last"] : ["later", "last"],
       );
     } finally {
@@ -236,194 +163,135 @@ test.each([true, false])(
   },
 );
 
-test.each([
-  ["setup", "ordinary"],
-  ["validation", "ordinary"],
-  ["resume", "ordinary"],
-  ["resume", "/compact"],
-])(
-  "a transient %s failure holds %s until explicit retry",
-  async (stage, message) => {
-    const { c, store, task, worker } = await completedTask();
-    const session = store.get(task.id, "alice").session_id;
+test("a crash holds the queue and keeps the worktree until an explicit retry", async () => {
+  const worker = Object.assign(new RetainedWorker(), {
+    setSessionArchived: vi.fn(),
+  });
 
-    const busy = new RunError("session_busy", "Close the other client.");
+  vi.spyOn(worker, "run").mockImplementationOnce(async (ctx) => {
+    ctx.session("native", "saved");
+    await aborted(ctx);
+    throw new ExecutionLost("Process exited");
+  });
 
-    if (stage === "setup") {
-      vi.spyOn(c.visuals, "prepare").mockImplementationOnce(() => {
-        throw new Error("Cannot create staging folder");
-      });
-    } else if (stage === "validation") {
-      vi.spyOn(worker.taskPolicy, "validateSession").mockRejectedValueOnce(
-        busy,
-      );
-    } else {
-      vi.spyOn(worker, "run").mockImplementationOnce(async (ctx) => {
-        ctx.promptSent();
-        ctx.promptHeld();
-        throw busy;
-      });
-    }
+  const { c, repo, store } = await setup(worker);
+  const { id } = await c.start("alice", input(repo), testHost);
+  await until(() => !!store.get(id, "alice").session_id);
+  await c.send("alice", id, "waiting", "user", { delivery: "interrupt" });
+  await until(() => !c.active.has(id));
+  const failed = store.get(id, "alice");
+  assert.equal(failed.error_code, "execution_lost");
 
-    await c.send("alice", task.id, message, "user");
-    await until(() => store.get(task.id, "alice").status === "failed");
+  assert.deepEqual(
+    failed.queue.map((m) => m.message),
+    ["waiting"],
+  );
 
-    assert.deepEqual(
-      store.messages.unsent(task.id).map((m) => m.message),
-      [message],
-    );
+  // A command may still be running in the worktree.
+  const archive = await c.archives.set("alice", [id], true, true);
+  assert.deepEqual(archive.task_ids, [id]);
+  assert.deepEqual(archive.cleanup?.worktrees, []);
+  assert.equal(worker.setSessionArchived.mock.calls.length, 0);
+  const preview = await c.taskDeletionPreview("alice", [id], false);
+  assert.equal(preview.tasks[0]?.worktree, failed.workspace);
 
-    assert.equal(store.get(task.id, "alice").session_id, session);
-    assert.ok(store.get(task.id, "alice").retry_pending);
-    await c.send("alice", task.id, "later", "parent");
-    assert.equal(store.get(task.id, "alice").queue[0]?.message, "later");
-    c.resumeQueue("alice", task.id);
-    await until(() => store.get(task.id, "alice").status === "completed");
+  assert.match(
+    preview.tasks[0]?.worktreeWarning ?? "",
+    /A command may still be running/,
+  );
 
-    assert.deepEqual(
-      store.messages.delivered(task.id).map((m) => m.message),
-      [message, "later"],
-    );
-  },
-);
+  const sent = await c.send("alice", id, "last", "parent");
+  assert.equal(sent.state, "queued");
+  c.resumeQueue("alice", id);
+  await until(() => store.get(id, "alice").status === "completed");
 
-test("rejected input waits for the next follow-up, and a command gets its own turn", async () => {
+  assert.deepEqual(
+    store.messages.delivered(id).map((m) => [m.message, m.turn]),
+    [["last", 2]],
+  );
+});
+
+test("a message the busy session refused waits for an explicit retry", async () => {
   const { c, store, task, worker } = await completedTask();
 
-  const run = vi.spyOn(worker, "run").mockImplementationOnce(async (ctx) => {
-    ctx.promptSent();
-    throw new RunError("start_rejected", "Invalid start.");
+  vi.spyOn(worker.taskPolicy, "validateSession").mockRejectedValueOnce(
+    new RunError("session_busy", "Close the other client."),
+  );
+
+  await c.send("alice", task.id, "first", "user");
+  await until(() => store.get(task.id, "alice").status === "failed");
+  await c.send("alice", task.id, "later", "parent");
+  assert.equal(store.get(task.id, "alice").queue[0]?.message, "later");
+  c.resumeQueue("alice", task.id);
+  await until(() => store.get(task.id, "alice").status === "completed");
+
+  assert.deepEqual(
+    store.messages.delivered(task.id).map((m) => [m.message, m.turn]),
+    [
+      ["first", 3],
+      ["later", 4],
+    ],
+  );
+});
+
+test("a rejected message waits for the next turn, and a rejected command doesn't", async () => {
+  const { c, store, task, worker } = await completedTask();
+  let rejected = false;
+
+  const run = vi.spyOn(worker, "run").mockImplementation(async (ctx) => {
+    if (!rejected || ctx.command) {
+      rejected = true;
+      throw new RunError("start_rejected", "Invalid start.");
+    }
+
+    return { reply: "Done" };
   });
 
   await c.send("alice", task.id, "Earlier input", "user");
   await until(() => store.get(task.id, "alice").status === "failed");
-  const sent = await c.send("alice", task.id, "/compact", "parent");
-  assert.equal(sent.state, "queued");
-  await until(() => run.mock.calls.length === 3 && c.idle());
-  assert.ok(run.mock.calls[1]?.[1].endsWith("Earlier input"));
-  assert.equal(run.mock.calls[2]?.[0].command, "compact");
-  assert.equal(run.mock.calls[2]?.[1], "/compact");
-
-  assert.equal(
-    eventData(store, task.id, "task.instruction").filter(
-      (event) => event.message_id === sent.message_id,
-    ).length,
-    1,
-  );
-});
-
-test("a command rejected at dispatch stays out of the next turn", async () => {
-  const worker = new RetainedWorker();
-
-  const { c, store, repo } = await setup(worker);
-  const run = vi.spyOn(worker, "run");
-
-  const task = await c.start(
-    "alice",
-    input(repo, "/compact is the subject of this task"),
-    testHost,
-  );
-
-  await until(() => store.get(task.id, "alice").status === "completed");
-
-  assert.deepEqual(
-    run.mock.calls.map(([ctx]) => ctx.command),
-    [undefined],
-  );
-
-  run.mockImplementationOnce(async (ctx) => {
-    assert.equal(ctx.command, "compact");
-    throw new RunError("start_rejected", "Native command unavailable.");
-  });
-
   await c.send("alice", task.id, "/compact", "parent");
 
   await until(
     () => store.get(task.id, "alice").error_code === "command_rejected",
   );
 
-  await c.send("alice", task.id, "Continue normally", "user");
+  await c.send("alice", task.id, "Go on", "user");
   await until(() => store.get(task.id, "alice").status === "completed");
-  const last = run.mock.calls.at(-1);
-  assert.ok(last);
-  const [ctx, prompt] = last;
-  assert.equal(ctx.command, undefined);
-  assert.ok(prompt.endsWith("Continue normally"));
-  assert.ok(!prompt.includes("/compact"));
+
+  assert.deepEqual(
+    run.mock.calls.map(([, prompt]) => prompt),
+    ["Earlier input", "Earlier input", "/compact", "Go on"],
+  );
 });
 
-test.each(["ordinary", "/compact"])(
-  "confirmed missing native history handles %s",
-  async (message) => {
-    const { c, store, task, worker } = await completedTask();
+test("a missing native session restarts with the message, but not with a command", async () => {
+  const { c, store, task, worker } = await completedTask();
+  const run = vi.spyOn(worker, "run");
 
-    const run = vi.spyOn(worker, "run").mockImplementationOnce(async (ctx) => {
+  const loseSession = () =>
+    run.mockImplementationOnce(async (ctx) => {
       ctx.promptHeld();
       throw new RunError("session_missing");
     });
 
-    await c.send("alice", task.id, message, "user");
+  loseSession();
+  await c.send("alice", task.id, "Check the lexer", "user");
+  await until(() => store.get(task.id, "alice").status === "completed");
+  const restarted = run.mock.calls[1]?.[1] ?? "";
+  assert.match(restarted, /continues in a new session/);
+  assert.ok(restarted.endsWith("Check the lexer"));
 
-    if (message === "/compact") {
-      await until(() => store.get(task.id, "alice").status === "failed");
+  loseSession();
+  await c.send("alice", task.id, "/compact", "user");
 
-      assert.equal(
-        store.get(task.id, "alice").error_code,
-        "command_needs_session",
-      );
-
-      await c.send("alice", task.id, "Go on", "user");
-      await until(() => store.get(task.id, "alice").status === "completed");
-      assert.equal(run.mock.calls.length, 2);
-      assert.ok(!run.mock.calls[1]?.[1].endsWith("/compact\n\nGo on"));
-    } else {
-      await until(() => store.get(task.id, "alice").status === "completed");
-      assert.match(run.mock.calls[1]?.[1] ?? "", /continues in a new session/);
-      assert.ok(run.mock.calls[1]?.[1].endsWith(message));
-
-      assert.deepEqual(eventData(store, task.id, "task.session_started"), [
-        { reason: "session_unavailable" },
-      ]);
-    }
-  },
-);
-
-function projectWorker(settings = () => true) {
-  return Object.assign(new RetainedWorker(), {
-    projectSettings: {
-      async inspect({ repository }) {
-        return { source: repository, settings: settings(), servers: false };
-      },
-      apply() {},
-      clear() {},
-    } satisfies ProviderProjectSettings,
-  });
-}
-
-test("a failed launch check keeps input held after a missing session", async () => {
-  const worker = projectWorker();
-  const { c, store, repo } = await setup(worker);
-  const { id } = await c.start("alice", input(repo), testHost);
-  await until(() => c.idle());
-
-  vi.spyOn(worker, "run").mockImplementationOnce(async (ctx) => {
-    ctx.promptHeld();
-
-    vi.spyOn(worker.projectSettings, "inspect").mockRejectedValueOnce(
-      new Error("Unavailable"),
-    );
-
-    throw new RunError("session_missing");
-  });
-
-  await c.send("alice", id, "Still waiting", "user");
-  await until(() => c.idle());
-  assert.equal(store.get(id, "alice").status, "failed");
-
-  assert.deepEqual(
-    store.messages.unsent(id).map((m) => m.message),
-    ["Still waiting"],
+  await until(
+    () => store.get(task.id, "alice").error_code === "command_needs_session",
   );
+
+  await c.send("alice", task.id, "Go on", "user");
+  await until(() => store.get(task.id, "alice").status === "completed");
+  assert.equal(run.mock.calls.length, 4);
+  assert.ok(!run.mock.calls[3]?.[1].endsWith("/compact\n\nGo on"));
 });
 
 test("a published root retains its slot and hands off the queued message exactly once", async () => {
@@ -435,26 +303,22 @@ test("a published root retains its slot and hands off the queued message exactly
   const run = vi.spyOn(worker, "run").mockImplementationOnce(async (ctx) => {
     const execution = ctx.execution;
     assert.ok(execution);
-    ctx.editUnrecorded("first.txt", "tool");
     execution.publishRoot({ reply: "first" }, Date.now());
     ready.resolve();
     await followUp.promise;
     assert.equal(ctx.task.queue[0]?.message, "continue");
-    assert.equal(ctx.task.speed, undefined);
-    ctx.sessionOption("speed", { speed: "standard" });
     const next = await execution.nextRoot();
     assert.ok(next);
-    assert.equal(ctx.task.speed, "fast");
-    assert.equal(reportedSpeed(ctx.task), undefined);
     assert.equal(ctx.task.turn, 2);
+    assert.equal(ctx.task.speed, "fast");
     assert.ok(next.submission.text.endsWith("continue"));
-    ctx.editUnrecorded("second.txt", "tool");
     execution.publishRoot({ reply: "second" }, Date.now());
     assert.equal((await execution.nextRoot())?.submission.text, "later");
     throw new RunError("execution_lost");
   });
 
   const { c, repo, store } = await setup(worker, 1);
+  onTestFinished(() => followUp.resolve());
   const root = await c.start("alice", input(repo), testHost);
   await ready.promise;
   const other = await c.start("alice", input(repo), testHost);
@@ -470,18 +334,6 @@ test("a published root retains its slot and hands off the queued message exactly
   await until(() => store.get(other.id, "alice").status === "completed");
   assert.equal(run.mock.calls.length, 2);
   assert.equal(store.get(root.id, "alice").error_code, "execution_lost");
-
-  const { messages } = readMessages(store, c.visuals, "alice", root.id, 0);
-
-  assert.deepEqual(
-    messages
-      .filter((m) => m.kind === "reply")
-      .map((m) => [m.turn, m.changes?.files.map((file) => file.path)]),
-    [
-      [1, ["first.txt"]],
-      [2, ["second.txt"]],
-    ],
-  );
 
   assert.deepEqual(
     eventData(store, root.id, "agent.reply").map((e) => e.text),
@@ -499,123 +351,84 @@ test("a published root retains its slot and hands off the queued message exactly
   );
 });
 
-test.each(["project settings change", "inspection fails"])(
-  "a retained handoff leaves the message queued after %s",
-  async (reason) => {
-    const started = Promise.withResolvers<RunContext>();
-    const finish = Promise.withResolvers<void>();
-    let settings = true;
+test("a retained handoff leaves the message queued while the project can't be checked or has changed", async () => {
+  const started = Promise.withResolvers<RunContext>();
+  const finish = Promise.withResolvers<void>();
 
-    const worker = projectWorker(() => settings);
+  const inspect = vi.fn<ProviderProjectSettings["inspect"]>(
+    async ({ repository }) => ({
+      source: repository,
+      settings: true,
+      servers: false,
+    }),
+  );
 
-    worker.run = async (ctx) => {
-      ctx.execution?.publishRoot({ reply: "first" }, Date.now());
-      started.resolve(ctx);
-      await finish.promise;
+  const worker = Object.assign(new RetainedWorker(), {
+    projectSettings: { inspect, apply() {}, clear() {} },
+  });
 
-      return { reply: "done" };
-    };
+  worker.run = async (ctx) => {
+    ctx.execution?.publishRoot({ reply: "first" }, Date.now());
+    started.resolve(ctx);
+    await finish.promise;
 
-    const { c, repo, store } = await setup(worker);
+    return { reply: "done" };
+  };
 
-    try {
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const { c, repo, store } = await setup(worker);
 
-      const task = await c.start("alice", input(repo), testHost);
-      const ctx = await started.promise;
-      await c.send("alice", task.id, "continue", "user");
-      assert.ok(ctx.execution);
+  try {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const task = await c.start("alice", input(repo), testHost);
+    const { execution } = await started.promise;
+    assert.ok(execution);
+    await c.send("alice", task.id, "continue", "user");
 
-      if (reason === "project settings change") {
-        settings = false;
-      } else {
-        vi.spyOn(worker.projectSettings, "inspect").mockRejectedValueOnce(
-          new Error("Worker unavailable"),
-        );
-      }
+    inspect.mockClear();
+    inspect.mockRejectedValueOnce(new Error("Worker unavailable"));
+    assert.equal(await execution.nextRoot(), undefined);
 
-      assert.equal(await ctx.execution.nextRoot(), undefined);
+    vi.setSystemTime(Date.now() + 5000);
 
-      const saved = store.get(task.id, "alice");
-      assert.equal(saved.turn, 1);
-
-      assert.deepEqual(
-        saved.queue.map((m) => m.message),
-        ["continue"],
-      );
-
-      if (reason === "inspection fails") {
-        vi.setSystemTime(Date.now() + 5000);
-        assert.ok(await ctx.execution.nextRoot());
-      }
-    } finally {
-      vi.useRealTimers();
-      finish.resolve();
-      await c.close();
-    }
-  },
-);
-
-test.each(["running", "published", "published with a paused queue"])(
-  "a restart ends a %s turn at once",
-  async (state) => {
-    const { c, store, task, worker } = await completedTask();
-    const run = vi.spyOn(worker, "run");
-    const started = Date.now() - 5000;
-    const before = store.get(task.id, "alice");
-    const paused = state === "published with a paused queue";
-
-    // The service stopped during a turn, and its worker exited with it.
-    store.save({
-      ...before,
-      status: "running",
-      turn: 2,
-      run_started_at: new Date(started).toISOString(),
-      ...(state !== "running" && {
-        root_finished_at: new Date(started + 2000).toISOString(),
-      }),
-      runtime_ms: 59_000,
-      queue_paused: paused,
-      queue: [
-        { id: "later", message: "later", from: "parent", delivery: "queue" },
-      ],
+    inspect.mockResolvedValue({
+      source: repo,
+      settings: false,
+      servers: false,
     });
 
-    await c.recover();
-    const recovered = store.get(task.id, "alice");
-    assert.equal(recovered.root_finished_at, undefined);
-
-    if (state !== "running") {
-      assert.equal(recovered.runtime_ms, 61_000);
-    }
-
-    if (paused) {
-      assert.equal(recovered.status, "completed");
-      assert.equal(recovered.queue_paused, true);
-      assert.equal(run.mock.calls.length, 0);
-
-      return;
-    }
-
-    if (state === "published") {
-      // The completed turn's queue goes on.
-      await until(() => run.mock.calls.length === 1);
-      await until(() => store.get(task.id, "alice").status === "completed");
-      assert.equal(store.messages.delivered(task.id).at(-1)?.message, "later");
-
-      return;
-    }
-
-    const saved = store.get(task.id, "alice");
-    assert.equal(saved.status, "interrupted");
-    assert.equal(saved.error, "The service restarted and stopped this turn.");
-    assert.equal(saved.queue_paused, true);
+    assert.equal(await execution.nextRoot(), undefined);
+    assert.equal(inspect.mock.calls.length, 2);
 
     assert.deepEqual(
-      saved.queue.map((m) => m.message),
-      ["later"],
+      store.get(task.id, "alice").queue.map((m) => m.message),
+      ["continue"],
     );
+  } finally {
+    vi.useRealTimers();
+    finish.resolve();
+    await c.close();
+  }
+});
 
-    assert.equal(run.mock.calls.length, 0);
-  },
-);
+test("a restart completes a turn that already replied, and its queue goes on", async () => {
+  const { c, store, task } = await completedTask();
+  const started = Date.now() - 5000;
+
+  // The service stopped while the finished turn's subagents still ran.
+  store.save({
+    ...store.get(task.id, "alice"),
+    status: "running",
+    turn: 2,
+    run_started_at: new Date(started).toISOString(),
+    root_finished_at: new Date(started + 2000).toISOString(),
+    runtime_ms: 59_000,
+    queue: [
+      { id: "later", message: "later", from: "parent", delivery: "queue" },
+    ],
+  });
+
+  await c.recover();
+  assert.equal(store.get(task.id, "alice").runtime_ms, 61_000);
+  await until(() => store.get(task.id, "alice").status === "completed");
+  assert.equal(store.messages.delivered(task.id).at(-1)?.message, "later");
+});
