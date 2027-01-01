@@ -133,8 +133,8 @@ const panelSchema = z
 const hostSettingsSchema = once(() =>
   z.strictObject({
     task: z.strictObject({
-      // Has no static default: see `settingsDefaults`. Updates must name an
-      // enabled provider, and reads replace one that's no longer enabled.
+      // Has no static default: see `settingsDefaults`. Updates must name a
+      // provider the service runs, and reads replace any other.
       provider: z.string().meta({ title: "Provider" }),
     }),
     models: z

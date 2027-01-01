@@ -528,7 +528,10 @@ test("unsupported budgets and providers fail before task persistence, and an exp
 
   for (const [args, error] of [
     [{ ...input(repo), budget: { max_tokens: 100 } }, /token budgets/],
-    [{ ...input(repo), provider: "claude" }, /isn't available/],
+    [
+      { ...input(repo), provider: "claude" },
+      /claude is not a supported provider\. Available ones are fixture\./,
+    ],
     [
       {
         ...input(repo),

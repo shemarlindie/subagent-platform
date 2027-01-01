@@ -21,7 +21,7 @@ import { logError, logEvent } from "../../../platform/logging/logger.ts";
 import { Attachments } from "../../attachments/attachments.ts";
 import { moveLegacyAttachments } from "../../attachments/legacy-folder.ts";
 import { projectManager, type Projects } from "../../projects/projects.ts";
-import { providerUnavailable } from "../../providers/registration.ts";
+import { unsupportedProvider } from "../../providers/registration.ts";
 import { type Provider } from "../../providers/types.ts";
 import { Settings } from "../../settings/settings.ts";
 import { Visuals } from "../../visuals/visuals.ts";
@@ -449,7 +449,10 @@ export class Control {
   /** The provider with this ID. Throws if the service doesn't run it. */
   provider(id: string) {
     const provider = this.providers.get(id);
-    if (!provider) throw new Error(providerUnavailable(id));
+
+    if (!provider) {
+      throw new Error(unsupportedProvider(id, this.providers.keys()));
+    }
 
     return provider;
   }

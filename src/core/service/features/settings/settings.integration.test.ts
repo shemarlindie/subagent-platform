@@ -182,12 +182,12 @@ test("settings sections have unique IDs and cover every shown value once", () =>
   }
 });
 
-test("disabled providers' model defaults are hidden but kept, and listed models share the inheritance note", () => {
+test("unsupported providers' model defaults are hidden but kept, and listed models share the inheritance note", () => {
   const f = fixture(["fixture", "claude"]);
 
   f.update({ models: { providers: { claude: { model: "kept" } } } });
 
-  // Only the fixture provider is enabled now.
+  // The service runs only the fixture provider now.
   f.setProviders(["fixture"]);
   const hidden = f.settings.read("alice", testHost);
 
@@ -633,7 +633,7 @@ test("invalid settings updates cannot partially persist other settings", () => {
       {
         task: { provider: "claude", budget: { max_cost_usd: { amount: 10 } } },
       },
-      /isn't available/,
+      /not a supported provider/,
     ],
     [limit({ enabled: true, amount: 0 })],
     [limit({ enabled: "yes" })],

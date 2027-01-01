@@ -89,8 +89,9 @@ function parseDocument(text: string) {
 
 /**
  * Applies an export through the settings update, with user authority. Paths
- * this version doesn't know, invalid values and a provider that isn't enabled
- * here are skipped and reported, so one difference doesn't block the rest.
+ * this version doesn't know, invalid values and a provider the
+ * service doesn't run are skipped and reported, so one difference doesn't
+ * block the rest.
  */
 export function importSettings(
   settings: Settings,
