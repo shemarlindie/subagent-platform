@@ -40,8 +40,8 @@ function taskLine(target: TaskDeletionTarget) {
 
 /**
  * Asks the user to approve deleting exactly what the preview lists. The first
- * line covers everything that can be lost, because Claude Code's terminal cuts
- * long lines and lists, and work can start while the prompt is open.
+ * line covers everything that can be lost, worst first, because Claude Code's
+ * terminal cuts long lines and lists, and work can start while the prompt is open.
  */
 export function deletionPrompt({
   tasks,
