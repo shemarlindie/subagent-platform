@@ -109,8 +109,8 @@ mode runs one `VACUUM`, which can take a while on a large one.
    ```
 
 4. Run the version that matches the backup. A newer build migrates it again, and
-   an older build refuses a database with migrations it lacks. In Codex, you can
-   [pin a version](task-continuation.md#pin-a-version-in-codex).
+   an older build refuses a database with migrations it lacks. You can
+   [pin a version](releasing.md#pin-a-version).
 
 Backups hold only the database. Task attachment and visual files stay in
 `<data>/tasks/<task id>`, so a restored database still finds them, except for

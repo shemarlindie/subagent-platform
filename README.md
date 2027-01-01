@@ -110,8 +110,7 @@ claude plugin update subagent-platform@shemarlindie
 ```
 
 **Codex:** Updates install when Codex starts, unless you
-[pin a version](docs/task-continuation.md#pin-a-version-in-codex). To update
-now:
+[pin a version](docs/releasing.md#pin-a-version). To update now:
 
 ```sh
 codex plugin marketplace upgrade shemarlindie

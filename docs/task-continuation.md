@@ -70,18 +70,7 @@ The plugin never stops a service you started yourself, such as with
 [Service handoff](architecture.md#service-handoff) for how versions are
 compared.
 
-### Pin a version in Codex
-
-Add the marketplace at a release tag, `v0.14.0` or later. This example pins
-`v0.16.0`.
-
-```sh
-codex plugin marketplace remove shemarlindie
-codex plugin marketplace add shemarlindie/subagent-platform@v0.16.0
-codex plugin add subagent-platform@shemarlindie
-```
-
-To follow new releases again, remove the marketplace and add it without a tag.
+To stay on one version, [pin it](releasing.md#pin-a-version).
 
 ## Preserve service state
 

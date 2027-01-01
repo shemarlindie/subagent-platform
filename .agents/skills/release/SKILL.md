@@ -11,8 +11,11 @@ request covers.
 
 ## 1. Draft the notes
 
-Run `echo n | npm run release:prepare`, adding `-- <version>` when the user
-chose one. It drafts the notes, then exits with "Cancelled" and keeps them.
+If there's a prerelease since the last final release,
+[start from its notes](../../../docs/releasing.md#publish-a-prerelease).
+Otherwise, run `echo n | npm run release:prepare`, adding `-- <version>` when
+the user chose one. It drafts the notes, then exits with "Cancelled" and keeps
+them.
 
 ## 2. Clean up the notes
 
@@ -31,15 +34,15 @@ rewrite the section to match recent ones in `CHANGELOG.md`:
 Show the user the section and what you added, merged or left out. Apply their
 edits and wait for approval.
 
-## 4. Open the pull request
+## 4. Push the release branch
 
 Run `npm run release:prepare -- --yes`, with the same version if the user chose
-one. When the release pull request is already open and its version isn't
-published, commit and push the notes to its branch instead.
+one. When the release branch is already pushed and its version isn't published,
+commit and push the notes to its branch instead.
 
 ## 5. Publish and monitor
 
 Ask the user whether to start the **Release** workflow, and start it only when
 they agree. Watch the run in the background, handle failures as the guide
-describes, and report when it finishes or needs input. After the merge, switch
-the local checkout to `main`, pull and delete the local release branch.
+describes, and report when it finishes or needs input. After it succeeds,
+switch the local checkout to `main`, pull and delete the local release branch.

@@ -1,4 +1,5 @@
-// Opens a draft release pull request from an up-to-date main.
+// Pushes a release branch cut from an up-to-date main. Final releases also get a
+// draft pull request.
 //   npm run release:prepare [-- [--yes] [<version>]]
 // The script infers the version from conventional commits and drafts missing
 // release notes. Unless you pass --yes, it pauses for review before committing
@@ -43,100 +44,36 @@ const changed = execFileSync("git", ["status", "--porcelain"], {
 
 const manifest = readJson("package.json");
 
-// The last release is the newest final tag. Prerelease tags don't count, since
-// their pull requests close without merging. main must contain the tag, or list
-// its version when a squashed release pull request left the tag off main. Otherwise
-// its release pull request must have closed without merging.
-const latest = run("git", ["tag", "--list", "v*", "--sort=-v:refname"])
-  .split("\n")
-  .find((tag) => tag && !tag.includes("-"));
+// main is at the last final release, since prerelease branches never merge.
+const last = `v${manifest.version}`;
 
-const onMain =
-  latest &&
-  run("git", ["tag", "--merged", "HEAD", "--list", latest]) === latest;
+const tags = run("git", ["tag", "--list", "v*", "--sort=-v:refname"]).split(
+  "\n",
+);
 
-// The release the drafted notes start from.
-let since = latest;
+/** Conventional commits since the last release. Other commits are left out. */
+const commits = run("git", ["log", "--format=%B%x00", `${last}..HEAD`])
+  .split("\0")
+  .map((message) => message.trim())
+  .filter(Boolean)
+  .flatMap((message) => {
+    const [, type, bang, description] =
+      message.split("\n")[0].match(/^(\w+)(?:\(.+?\))?(!?): (.+)$/) ?? [];
 
-// Reports what it found, and a fix only for a cause it confirms.
-if (latest && !onMain && latest !== `v${manifest.version}`) {
-  const detected = `${latest} is the newest release tag, but main doesn't contain it and lists ${manifest.version}.`;
+    if (!type) return [];
 
-  if (!run("git", ["ls-remote", "--tags", "origin", `refs/tags/${latest}`])) {
-    fail(
-      `${detected}\nThe tag is only local. Delete it with: git tag -d ${latest}`,
-    );
-  }
-
-  const [state, number] = run("gh", [
-    "pr",
-    "list",
-    "--base",
-    "main",
-    "--head",
-    `chore/release-${latest}`,
-    "--state",
-    "all",
-    "--limit",
-    "1",
-    "--json",
-    "state,number",
-    "--jq",
-    ".[] | .state, .number",
-  ]).split("\n");
-
-  if (state === "OPEN") {
-    fail(
-      `${detected}\nIts release pull request #${number} is still open. Finish its release as docs/releasing.md describes, then run this again.`,
-    );
-  }
-
-  if (state !== "CLOSED") {
-    fail(
-      `${detected}\nCheck whether its release pull request was squashed and main was then rolled back, or whether it was released from another branch.`,
-    );
-  }
-
-  // A published version whose pull request closed without merging never reached
-  // users, so the next version's notes also cover its commits.
-  since = `v${manifest.version}`;
-
-  console.warn(
-    `${detected}\nIts release pull request #${number} was closed without merging. Drafting notes from ${since}.`,
-  );
-} else if (latest && !onMain) {
-  console.warn(
-    `main lists ${manifest.version}, but ${latest} isn't in main's history. Counting from ${latest}.`,
-  );
-}
-
-/** Conventional commits on main since a release. Other commits are left out. */
-const commitsSince = (tag) =>
-  run("git", ["log", "--format=%B%x00", tag ? `${tag}..HEAD` : "HEAD"])
-    .split("\0")
-    .map((message) => message.trim())
-    .filter(Boolean)
-    .flatMap((message) => {
-      const [, type, bang, description] =
-        message.split("\n")[0].match(/^(\w+)(?:\(.+?\))?(!?): (.+)$/) ?? [];
-
-      if (!type) return [];
-
-      return [
-        {
-          type,
-          description: `${description[0].toUpperCase()}${description.slice(1)}`,
-          breaking: bang === "!" || /^BREAKING CHANGE:/m.test(message),
-        },
-      ];
-    });
+    return [
+      {
+        type,
+        description: `${description[0].toUpperCase()}${description.slice(1)}`,
+        breaking: bang === "!" || /^BREAKING CHANGE:/m.test(message),
+      },
+    ];
+  });
 
 /** The next version after the last release, by semver from the commit types. */
 function nextVersion() {
-  if (!latest) fail("There's no release tag yet, so pass a version");
-
-  const commits = commitsSince(latest);
-  const [major, minor, patch] = latest.slice(1).split(".").map(Number);
+  const [major, minor, patch] = manifest.version.split(".").map(Number);
   const breaking = commits.some((commit) => commit.breaking);
 
   // Before 1.0, a breaking change bumps the minor version.
@@ -152,18 +89,23 @@ function nextVersion() {
 const args = process.argv.slice(2);
 const yes = args.includes("--yes");
 const [requested, ...extra] = args.filter((arg) => arg !== "--yes");
+const newest = tags.find((tag) => !tag.includes("-"));
+
+if (newest !== last) {
+  const unfinished = `${newest} was released, but main is still at ${last}. Make sure its Release workflow completed and its pull request merged.`;
+  if (!requested) fail(`${unfinished} To skip it, pass a version.`);
+  // Passing a version is how you move on from a release you gave up on.
+  console.warn(unfinished);
+}
+
 const version = requested ?? nextVersion();
 
 if (extra.length || valid(version) !== version) {
   fail("Usage: npm run release:prepare [-- [--yes] [<version>]]");
 }
 
-if (version === manifest.version) {
-  fail(`package.json is already at ${version}`);
-}
-
-if (run("git", ["tag", "--list", `v${version}`])) {
-  fail(`v${version} is already released`);
+if (tags.includes(`v${version}`)) {
+  fail(`Tag v${version} already exists`);
 }
 
 /** The changelog with a draft section for the version, from conventional commits. */
@@ -176,8 +118,6 @@ function withDraft(changelog) {
         ? items.map((commit) => `- ${commit.description}`)
         : ["None"]),
     ].join("\n");
-
-  const commits = commitsSince(since);
 
   // Breaking commits of any type go only under Breaking changes. It and
   // Performance are left out when they have no commits.
@@ -201,9 +141,7 @@ function withDraft(changelog) {
   const section = `## ${version}\n\n${groups.join("\n\n")}\n`;
   const next = changelog.indexOf("\n## ");
 
-  return next === -1
-    ? `${changelog.trimEnd()}\n\n${section}`
-    : `${changelog.slice(0, next + 1)}${section}\n${changelog.slice(next + 1)}`;
+  return `${changelog.slice(0, next + 1)}${section}\n${changelog.slice(next + 1)}`;
 }
 
 const changelog = readFileSync("CHANGELOG.md", "utf8");
@@ -216,31 +154,6 @@ if (changed.some((path) => !written || path !== "CHANGELOG.md")) {
   );
 }
 
-/**
- * Lists the version in a host's marketplace on main. The entry keeps its other
- * fields, such as its description, and other plugins' entries stay as they are.
- */
-async function listPlugin(host) {
-  const { marketplace, category } = hosts[host];
-  const listing = readJson(marketplace);
-  const name = pluginName(host);
-
-  const source = {
-    source: "npm",
-    package: readJson(`plugins/${host}/package.json`).name,
-    version,
-  };
-
-  const current = listing.plugins.find((plugin) => plugin.name === name);
-
-  listing.plugins = [
-    { ...current, name, source, category },
-    ...listing.plugins.filter((other) => other.name !== name),
-  ];
-
-  await writeFormatted(marketplace, JSON.stringify(listing));
-}
-
 /** Writes a file in the repository's format, so CI's format check passes. */
 async function writeFormatted(path, text) {
   writeFileSync(
@@ -250,12 +163,14 @@ async function writeFormatted(path, text) {
 }
 
 if (!written) writeFileSync("CHANGELOG.md", withDraft(changelog));
-if (!requested) console.log(`The next version after ${latest} is ${version}.`);
+if (!requested) console.log(`The next version after ${last} is ${version}.`);
+
+const prerelease = version.includes("-");
 
 if (!yes) {
   const accepted = await confirm(
     `${written ? "" : "Drafted the notes in CHANGELOG.md. "}Edit the notes now if needed.\n` +
-      `Set the version to ${version}, commit, push and open the release pull request?`,
+      `Set the version to ${version}, commit${prerelease ? " and push without a pull request" : ", push and open the release pull request"}?`,
   );
 
   if (!accepted) {
@@ -276,7 +191,16 @@ await writeFormatted("CHANGELOG.md", readFileSync("CHANGELOG.md", "utf8"));
 // Updates package.json and package-lock.json.
 const [npm, npmArgs] = npmCommand(["version", version]);
 run(npm, [...npmArgs, "--no-git-tag-version", "--ignore-scripts"]);
-for (const host of Object.keys(hosts)) await listPlugin(host);
+
+// Lists the version in each host's marketplace.
+for (const [host, { marketplace }] of Object.entries(hosts)) {
+  const listing = readJson(marketplace);
+  const name = pluginName(host);
+  const entry = listing.plugins.find((plugin) => plugin.name === name);
+
+  entry.source.version = version;
+  await writeFormatted(marketplace, JSON.stringify(listing));
+}
 
 run("git", [
   "commit",
@@ -299,27 +223,24 @@ const repository = manifest.repository.url
 // GitHub's heading anchor drops the dots, as in #120-beta1.
 const notes = `${repository}/blob/${branch}/CHANGELOG.md#${version.replace(/[^\w-]/g, "")}`;
 
-const next = version.includes("-")
-  ? `Run the Release workflow on \`${branch}\`, then close this pull request without merging.`
-  : `Complete the checklist and keep this pull request a draft. Run the Release workflow on \`${branch}\` to publish and merge.`;
-
 console.log(
-  run("gh", [
-    "pr",
-    "create",
-    "--base",
-    "main",
-    "--head",
-    branch,
-    "--draft",
-    "--title",
-    `chore(release): v${version}`,
-    "--body",
-    fillPullRequestTemplate({
-      summary: `Prepare [v${version}](${notes}) for publication.`,
-      checks:
-        "The script checked the version against package.json and Git tags.",
-      notes: `Review the release notes. ${next}`,
-    }),
-  ]),
+  prerelease
+    ? `Review the notes: ${notes}\nThen publish with: gh workflow run release.yml --ref ${branch}`
+    : run("gh", [
+        "pr",
+        "create",
+        "--base",
+        "main",
+        "--head",
+        branch,
+        "--draft",
+        "--title",
+        `chore(release): v${version}`,
+        "--body",
+        fillPullRequestTemplate({
+          summary: `Prepare [v${version}](${notes}) for publication.`,
+          checks: "The script checked the version against Git tags.",
+          notes: `Review the release notes. Complete the checklist and keep this pull request a draft. Run the Release workflow on \`${branch}\` to publish and merge.`,
+        }),
+      ]),
 );
