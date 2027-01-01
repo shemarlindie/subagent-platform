@@ -1,7 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import type { ForwardTool } from "../../../core/service/platform/server/stdio-proxy.ts";
@@ -51,7 +50,7 @@ export function registerPanelCall(server: McpServer, forwardTool: ForwardTool) {
       }),
       _meta: { "anthropic/maxResultSizeChars": MAX_PANEL_REPLY_CHARS },
     },
-    async ({ key, name, args }, extra) => {
+    async ({ key, name, args }, { mcpReq }) => {
       const actual = createHash("sha256").update(key).digest();
 
       if (!timingSafeEqual(actual, expected)) {
@@ -68,7 +67,7 @@ export function registerPanelCall(server: McpServer, forwardTool: ForwardTool) {
         return reply({ result: null });
       }
 
-      return reply(await forwardTool(name, args, extra));
+      return reply(await forwardTool(name, args, mcpReq));
     },
   );
 }

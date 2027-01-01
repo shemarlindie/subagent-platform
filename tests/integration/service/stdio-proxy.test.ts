@@ -20,20 +20,16 @@ import {
 import { serviceIdentity } from "../../../src/core/service/platform/service/identity.ts";
 import { isProcessRunning } from "../../../src/core/service/platform/service/process-info.ts";
 import { listenOnFreePort, testDirectory } from "../../support/helpers.ts";
-import { freePort, stopService } from "../../support/service.ts";
-import { proxy } from "../../support/stdio.ts";
+import { freePort, stopService, type Service } from "../../support/service.ts";
+import { proxy, proxyTransport } from "../../support/stdio.ts";
 
 /** A short idle grace, so the tests don't wait out the real one. */
 const idleGrace = 500;
 
 const token = "test-token";
 
-/** Run a built proxy against a loopback service that the test controls. */
-async function proxyWithStub(
-  t: TestContext,
-  listener: RequestListener,
-  paneKey?: string,
-) {
+/** A loopback service that the test controls. */
+async function stubService(t: TestContext, listener: RequestListener) {
   const server = createServer((req, res) => {
     res.setHeader("Content-Type", "application/json");
     listener(req, res);
@@ -45,9 +41,17 @@ async function proxyWithStub(
     () => new Promise<void>((done) => server.close(() => done())),
   );
 
+  return { data: await testDirectory(t, "stdio-proxy-"), port };
+}
+
+async function proxyWithStub(
+  t: TestContext,
+  listener: RequestListener,
+  paneKey?: string,
+) {
   return proxy(
     t,
-    { data: await testDirectory(t, "stdio-proxy-"), port },
+    await stubService(t, listener),
     {
       SUBAGENT_PLATFORM_TOKEN: token,
       ...(paneKey && {
@@ -324,6 +328,128 @@ test("panel_call checks the pane key before forwarding user actions or changing 
     ]),
   ]);
 });
+
+/** Speaks MCP 2026-07-28 to a built proxy. The client SDK stops at 2025-11-25. */
+async function modernClient(
+  t: TestContext,
+  service: Service,
+  capabilities: object,
+  entry?: string,
+) {
+  const transport = proxyTransport(
+    service,
+    { SUBAGENT_PLATFORM_TOKEN: token },
+    entry,
+  );
+
+  t.onTestFinished(() => transport.close());
+  await transport.start();
+  let id = 0;
+
+  return async (method: string, params: object) => {
+    const request = ++id;
+
+    const reply = new Promise<unknown>((done) => {
+      transport.onmessage = (message) => {
+        if ("result" in message && message.id === request) done(message.result);
+      };
+    });
+
+    await transport.send({
+      jsonrpc: "2.0",
+      id: request,
+      method,
+      params: {
+        ...params,
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
+          "io.modelcontextprotocol/clientCapabilities": capabilities,
+        },
+      },
+    });
+
+    return reply;
+  };
+}
+
+test.for([
+  {
+    outcome: "forwards an accepted",
+    answer: { action: "accept", content: { confirm: true } },
+    approved: true,
+  },
+  {
+    outcome: "refuses an unchecked",
+    answer: { action: "accept", content: { confirm: false } },
+    approved: false,
+  },
+  {
+    outcome: "refuses a cancelled",
+    answer: { action: "cancel" },
+    approved: false,
+  },
+])(
+  "the proxy $outcome project confirmation on MCP 2026-07-28",
+  async ({ answer, approved }, t) => {
+    const approvals: Promise<unknown>[] = [];
+
+    const decision = {
+      type: "project_access",
+      request_id: "access",
+      approved: true,
+    };
+
+    const service = await stubService(t, (req, res) => {
+      if (req.url === "/health") return answerHealth(req, res);
+
+      if (req.url?.endsWith("/app_respond")) {
+        approvals.push(json(req));
+
+        return res.end(JSON.stringify({ result: { ok: true } }));
+      }
+
+      res.end(
+        JSON.stringify({
+          result: req.url?.endsWith("/respond")
+            ? {
+                confirmation_required: {
+                  message: "Allow /repo?",
+                  answer: decision,
+                },
+                next_step: "Use the panel.",
+              }
+            : { projects: [] },
+        }),
+      );
+    });
+
+    const request = await modernClient(t, service, {
+      elicitation: { form: {} },
+    });
+
+    const call = { name: "respond", arguments: decision };
+
+    const { inputRequests } = (await request("tools/call", call)) as {
+      inputRequests: Record<string, unknown>;
+    };
+
+    expect(Object.values(inputRequests)).toMatchObject([
+      { params: { message: "Allow /repo?" } },
+    ]);
+
+    // The client repeats the call with the user's answer.
+    const result = await request("tools/call", {
+      ...call,
+      inputResponses: Object.fromEntries(
+        Object.keys(inputRequests).map((key) => [key, answer]),
+      ),
+    });
+
+    expect(result).toMatchObject({ isError: !approved });
+    assert.deepEqual(await Promise.all(approvals), approved ? [decision] : []);
+  },
+);
 
 test("the proxy forwards the directory hint up to 4096 characters", async (t) => {
   const forwarded: unknown[] = [];

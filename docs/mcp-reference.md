@@ -5,8 +5,8 @@ HTTP `/mcp` endpoint also serve the Delegated Work MCP App. Claude Code's
 [native pane](host-capabilities.md#claude-code) uses a private
 [`panel_call` tool](architecture.md#runtime-boundaries) for panel actions.
 
-The HTTP endpoint uses protocol revision `2026-07-28`. Use tool discovery for
-current input schemas.
+The HTTP endpoint uses protocol revision `2026-07-28`. The stdio proxies also
+serve older revisions. Use tool discovery for current input schemas.
 
 ## Task tools
 

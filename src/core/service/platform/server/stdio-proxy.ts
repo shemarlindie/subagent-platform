@@ -1,6 +1,15 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import {
+  acceptedContent,
+  inputRequired,
+  McpServer,
+  type CallToolResult,
+  type ServerContext,
+} from "@modelcontextprotocol/server";
+import {
+  serveStdio,
+  StdioServerTransport,
+} from "@modelcontextprotocol/server/stdio";
+import { z } from "zod";
 
 import type { WslPaths } from "../../../shared/filesystem/wsl-paths.ts";
 import {
@@ -29,35 +38,32 @@ import {
   toolStructuredContent,
   withConversation,
 } from "./tools.ts";
+import type { AnyTool } from "./tools/definition.ts";
 import { confirmationRequired } from "./tools/response.ts";
 
-/** A cancelled tool call must also dismiss its outstanding host confirmation. */
-async function confirmProject(
-  server: McpServer,
-  message: string,
-  signal: AbortSignal,
-) {
-  const result = await server.server
-    .elicitInput(
-      {
-        message,
-        requestedSchema: {
-          type: "object",
-          properties: {
-            confirm: { type: "boolean", title: "Confirm this decision" },
-          },
-          required: ["confirm"],
-        },
-      },
-      { signal, timeout: 150000 },
-    )
-    .catch(() => undefined);
+const confirmation = z.object({
+  confirm: z.boolean().meta({ title: "Confirm this decision" }),
+});
 
-  return (
-    !signal.aborted &&
-    result?.action === "accept" &&
-    result.content?.confirm === true
-  );
+/** Asks the user in the host, which then repeats the call with their answer. */
+const requestConfirmation = (decision: string, message: string) =>
+  inputRequired({
+    inputRequests: {
+      [decision]: inputRequired.elicit({
+        message,
+        requestedSchema: confirmation,
+      }),
+    },
+  });
+
+function toolResult(d: AnyTool, reply: ToolReply): CallToolResult {
+  if ("error" in reply) return toolError(reply);
+
+  return {
+    isError: false,
+    content: [{ type: "text", text: JSON.stringify(reply) }],
+    structuredContent: toolStructuredContent(d, reply.result),
+  };
 }
 
 /**
@@ -88,13 +94,11 @@ function serviceTimeout(name: string, args: Record<string, unknown>) {
   return 30000;
 }
 
-type ProxyRequest = { _meta?: Record<string, unknown>; signal: AbortSignal };
-
 /** Forwards a known tool with the hints its host provided, including user tools. */
 export type ForwardTool = (
   tool: string,
   args: Record<string, unknown>,
-  extra?: ProxyRequest,
+  extra?: Pick<ServerContext["mcpReq"], "_meta" | "signal">,
 ) => Promise<ToolReply>;
 
 export interface StdioProxyOptions {
@@ -121,7 +125,7 @@ export interface StdioProxyOptions {
  * launches the shared service and forwards every tool call to its tool API,
  * with the hints the host attached.
  */
-export async function runStdioProxy({
+export function runStdioProxy({
   host,
   name,
   extend,
@@ -205,102 +209,122 @@ export async function runStdioProxy({
   // Start finding or launching the service now. Calls wait for it.
   service.connect().catch(() => {});
 
-  const server = new McpServer(
-    { name, version: packageVersion, icons: productGlyphIcons },
-    { instructions: host.instructions, capabilities: host.capabilities },
-  );
+  // The host chooses the protocol version with its first message.
+  const createServer = async () => {
+    const server = new McpServer(
+      { name, version: packageVersion, icons: productGlyphIcons },
+      { instructions: host.instructions, capabilities: host.capabilities },
+    );
 
-  const extended = new Set((await extend?.(server, forwardTool)) ?? []);
+    const extended = new Set((await extend?.(server, forwardTool)) ?? []);
 
-  for (const [tool, d] of Object.entries(tools)) {
-    if (extended.has(tool)) continue;
-    // Only an embedded panel needs the user's tools and its own context.
-    if (!host.panel && (d.userOnly || d.conversation === "panel")) continue;
+    for (const [tool, d] of Object.entries(tools)) {
+      if (extended.has(tool)) continue;
+      // Only an embedded panel needs the user's tools and its own context.
+      if (!host.panel && (d.userOnly || d.conversation === "panel")) continue;
 
-    server.registerTool(
-      tool,
-      toolRegistration(d, host),
-      async (args, extra: ProxyRequest): Promise<CallToolResult> => {
-        let reply = await forwardTool(tool, args, extra);
+      server.registerTool(
+        tool,
+        toolRegistration(d, host),
+        async (args, { mcpReq }: ServerContext) => {
+          let reply = await forwardTool(tool, args, mcpReq);
 
-        const confirmation =
-          tool === "respond" && "result" in reply
-            ? confirmationRequired.safeParse(reply.result).data
-            : undefined;
+          const pending =
+            tool === "respond" && "result" in reply
+              ? confirmationRequired.safeParse(reply.result).data
+              : undefined;
 
-        if (confirmation) {
-          const { message, answer } = confirmation.confirmation_required;
+          if (pending) {
+            const { message, answer } = pending.confirmation_required;
+            const answers = mcpReq.inputResponses;
+            // The decision can change while the user answers. Ask again if so.
+            const decision = JSON.stringify(answer);
 
-          if (!(await confirmProject(server, message, extra.signal))) {
-            return toolError(
-              "No confirmation received. " + confirmation.next_step,
+            if (!answers?.[decision]) {
+              return requestConfirmation(decision, message);
+            }
+
+            if (!acceptedContent(answers, decision, confirmation)?.confirm) {
+              return toolError(
+                "No confirmation received. " + pending.next_step,
+              );
+            }
+
+            reply = await forwardTool(
+              "app_respond",
+              "type" in answer ? answer : { type: "project_review", ...answer },
+              mcpReq,
             );
           }
 
-          reply = await forwardTool(
-            "app_respond",
-            "type" in answer ? answer : { type: "project_review", ...answer },
-            extra,
-          );
-        }
+          return toolResult(d, reply);
+        },
+      );
+    }
 
-        if ("error" in reply) {
-          return toolError(reply);
-        }
+    if (host.panel) {
+      const panel = delegationPanel(
+        host.panel,
+        packagePath("dist/app.html"),
+        undefined,
+        async (args) =>
+          unwrapToolReply(await forwardTool("get_panel_context", args)),
+      );
 
-        return {
-          isError: false,
-          content: [{ type: "text", text: JSON.stringify(reply) }],
-          structuredContent: toolStructuredContent(d, reply.result),
-        };
-      },
-    );
-  }
+      server.registerTool(
+        panel.name,
+        panel.tool,
+        async (args, { mcpReq }): Promise<CallToolResult> => {
+          try {
+            return await panel.open(
+              withConversation("panel", args, hintsFor(mcpReq._meta)),
+            );
+          } catch (error) {
+            return toolError(String(error));
+          }
+        },
+      );
 
-  if (host.panel) {
-    const panel = delegationPanel(
-      host.panel,
-      packagePath("dist/app.html"),
-      undefined,
-      async (args) =>
-        unwrapToolReply(await forwardTool("get_panel_context", args)),
-    );
+      server.registerResource(
+        panel.title,
+        panel.uri,
+        panel.resource,
+        panel.read,
+      );
 
-    server.registerTool(
-      panel.name,
-      panel.tool,
-      async (args, extra): Promise<CallToolResult> => {
-        try {
-          return await panel.open(
-            withConversation("panel", args, hintsFor(extra._meta)),
-          );
-        } catch (error) {
-          return toolError(String(error));
-        }
-      },
-    );
+      server.registerTool(
+        panel.global.name,
+        panel.global.tool,
+        async (): Promise<CallToolResult> => {
+          try {
+            return await panel.global.open();
+          } catch (error) {
+            return toolError(String(error));
+          }
+        },
+      );
+    }
 
-    server.registerResource(panel.title, panel.uri, panel.resource, panel.read);
+    return server;
+  };
 
-    server.registerTool(
-      panel.global.name,
-      panel.global.tool,
-      async (): Promise<CallToolResult> => {
-        try {
-          return await panel.global.open();
-        } catch (error) {
-          return toolError(String(error));
-        }
-      },
-    );
-  }
+  // Match the service's 70 MiB upload routes. The SDK defaults to 10 MiB.
+  const transport = new StdioServerTransport(process.stdin, process.stdout, {
+    maxBufferSize: 70 * 1024 * 1024,
+  });
 
-  server.server.onerror = (error) =>
-    console.error(`Proxy transport error: ${error.message}`);
+  serveStdio(createServer, {
+    transport,
+    onerror: (error) =>
+      console.error(`Proxy transport error: ${error.message}`),
+  });
 
   // After an oversized frame or a failed write, the transport pauses stdin.
   // Waiting for EOF would leave the proxy and its presence stream alive.
-  server.server.onclose = () => {
+  const close = transport.onclose;
+
+  transport.onclose = () => {
+    close?.();
     const stdinClosed = process.stdin.readableEnded || process.stdin.destroyed;
 
     console.error(
@@ -309,13 +333,6 @@ export async function runStdioProxy({
 
     process.exit(stdinClosed ? 0 : 1);
   };
-
-  // Match the service's 70 MiB upload routes. The SDK defaults to 10 MiB.
-  await server.connect(
-    new StdioServerTransport(process.stdin, process.stdout, {
-      maxBufferSize: 70 * 1024 * 1024,
-    }),
-  );
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {

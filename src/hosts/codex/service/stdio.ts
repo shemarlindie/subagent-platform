@@ -11,7 +11,7 @@ import { unwrapToolReply } from "../../../core/shared/panel/tool-reply.ts";
 
 import "../../../providers/register.ts";
 
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 
 import { codexHost } from "./host.ts";
 import {
