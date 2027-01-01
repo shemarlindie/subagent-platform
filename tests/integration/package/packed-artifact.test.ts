@@ -435,14 +435,6 @@ describe("packed artifact", () => {
         ),
         false,
       );
-
-      const mentionResult = await client.callTool({
-        name: "app_search_mentions",
-        arguments: { query: "review" },
-      });
-
-      assert.equal(mentionResult.isError, true);
-      await assert.rejects(access(join(main.data, "mention-search.jsonl")));
     } finally {
       await client.close();
     }

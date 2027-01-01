@@ -51,7 +51,7 @@ result after that task finishes, and attach the result inline.
 
 ## Supervise and report
 
-Follow the `list_messages` and `get_message` descriptions while the task runs.
+Follow the `wait_for_tasks` and `list_messages` descriptions while tasks run.
 Check the file summary on each reply or outcome for edits and recording gaps.
 Before relying on an edit, use `get_task` to locate the workspace and check the
 changed files.

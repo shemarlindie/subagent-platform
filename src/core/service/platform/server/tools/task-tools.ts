@@ -18,6 +18,10 @@ import {
   sessionProject,
 } from "../../../features/projects/chat-project.ts";
 import { projectManager } from "../../../features/projects/projects.ts";
+import {
+  markerPattern,
+  waitForTasks,
+} from "../../../features/tasks/conversation/task-wait.ts";
 import { pendingResponse } from "../../../features/tasks/input/pending-response.ts";
 import {
   ProjectTargetError,
@@ -132,7 +136,7 @@ export function agentTaskTools(context: ToolContext) {
     get_task: tool({
       readOnly: true,
       description:
-        "Read a task's full state: status, turn (the number of turns started), pending input, draft (the message being written), pending steers not yet taken, queue (messages waiting for their own turn, and whether an interrupt paused it), plan (the worker's latest steps and their status, with stale when a later message reached the worker), branch for worktree tasks and an excerpt of the latest reply. Use list_messages to supervise tasks and read full replies. Change the queue with edit_queued_message, move_queued_message (to do one first), remove_queued_messages (also to clear it), restore_queued_messages, steer_queued_message (to send one now) and resume_queue. If error_code is execution_lost, ask the user to check that no command is still running before you resume.",
+        "Read a task's full state: status, turn (the number of turns started), pending input, draft (the message being written), pending steers not yet taken, queue (messages waiting for their own turn, and whether an interrupt paused it), plan (the worker's latest steps and their status, with stale when a later message reached the worker), branch for worktree tasks and an excerpt of the latest reply. Use list_messages to read full replies. Change the queue with edit_queued_message, move_queued_message (to do one first), remove_queued_messages (also to clear it), restore_queued_messages, steer_queued_message (to send one now) and resume_queue. If error_code is execution_lost, ask the user to check that no command is still running before you resume.",
       schema: taskId,
       run: (a) => {
         const t = c.store.get(a.task_id, owner);
@@ -150,6 +154,29 @@ export function agentTaskTools(context: ToolContext) {
       },
     }),
     list_tasks: listTasksTool(context),
+    wait_for_tasks: tool({
+      readOnly: true,
+      conversation: "chat",
+      description:
+        "Wait for this chat's tasks while delegated work runs. Returns when one finishes, fails, stops, needs an answer or permission, or waits for a rate limit. changed says which tasks and why. Read replies with list_messages and follow any next_step, then call again with marker until running is 0. An empty changed only means nothing has happened yet. If the call moves to the background, don't poll. End your turn when you have nothing else to do, and the result wakes you.",
+      schema: z.strictObject({
+        conversation_id: z.string().optional(),
+        marker: z
+          .string()
+          .regex(markerPattern)
+          .optional()
+          .describe("From the last result, so each change is reported once."),
+      }),
+      run: ({ conversation_id, marker }, { signal }) => {
+        if (!conversation_id) {
+          throw new Error(
+            "This chat's ID is unknown, so its tasks can't be followed. Use list_messages with wait_seconds.",
+          );
+        }
+
+        return waitForTasks(c, owner, conversation_id, marker, signal);
+      },
+    }),
     interrupt_task: tool({
       description:
         "Stop the running turn and keep the session and workspace. Steers the turn hasn't taken move to the front of the queue, which stays paused until resume_queue or the next message. send_pending starts the next turn now with those steers.",

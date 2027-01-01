@@ -9,6 +9,7 @@ import {
 } from "../../../../core/shared/providers/activity/content-text.ts";
 import type { ActivityPresentation } from "../../../../core/shared/providers/activity/presentation-contract.ts";
 import { compactionCounts } from "../../../../core/shared/tasks/compaction.ts";
+import { RATE_LIMIT_WAIT } from "../../../../core/shared/tasks/task-status.ts";
 import { formatCount, scalarText } from "../../../../core/shared/text.ts";
 import { decodeClaudeRateLimitWindowInfo } from "../../shared/events.ts";
 import { claudeRateLimitWindows } from "../../shared/rate-limit-windows.ts";
@@ -149,7 +150,11 @@ function activityStatus(
 
     return {
       ...(info?.status === "rejected"
-        ? { statusTitle: "Waiting for rate limit reset", statusState: "info" }
+        ? {
+            statusTitle: RATE_LIMIT_WAIT,
+            statusState: "info",
+            resetsAt: info.resetsAt,
+          }
         : { statusTitle: "Rate limit updated" }),
       ...(windows?.length ? { rateLimitWindows: windows } : {}),
     };

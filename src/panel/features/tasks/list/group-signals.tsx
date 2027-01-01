@@ -1,3 +1,4 @@
+import { RATE_LIMIT_WAIT } from "../../../../core/shared/tasks/task-status.ts";
 import type { Task } from "../../../app/state/types.ts";
 import { Presence } from "../../../shared/components/motion/presence.tsx";
 import { TooltipWrapper } from "../../../shared/components/tooltip.tsx";
@@ -67,11 +68,7 @@ export function GroupSignals({ tasks, tooltips }: GroupSignalsProps) {
       <Signal
         show={Boolean(attention)}
         tone="attention"
-        label={
-          attention === "paused"
-            ? "Waiting for rate limit reset"
-            : "Needs input"
-        }
+        label={attention === "paused" ? RATE_LIMIT_WAIT : "Needs input"}
         tooltip={tooltips}
       />
       <Signal

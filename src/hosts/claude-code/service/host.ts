@@ -21,6 +21,7 @@ export const claudeCodeHost: HostAdapter = {
   // Claude Code shows the user's Claude plan itself.
   planUsageProvider: "codex",
   sessionProject: true,
+  continuesFromTasks: true,
   capabilities: {},
   instructions: serverInstructions(
     "Build with Claude and Codex together. Delegate work to Codex from Claude Code.",

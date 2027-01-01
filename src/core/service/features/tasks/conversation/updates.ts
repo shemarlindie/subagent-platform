@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
+import type { Event } from "../../../../shared/events/types.ts";
 import type { DraftUpdate } from "../../../../shared/tasks/conversation/drafts.ts";
 import { busyStatuses } from "../../../../shared/tasks/model.ts";
 import type { PanelTaskList } from "../../../../shared/tasks/task-list.ts";
@@ -127,7 +128,7 @@ export async function waitForUpdates<V extends { list: PanelTaskList }>(
 }
 
 /** A change or timeout prompts a read. A disconnected caller needs no reply. */
-export async function waitForChange(
+async function waitForChange(
   ms: number,
   changed: AbortSignal,
   disconnected?: AbortSignal,
@@ -143,6 +144,39 @@ export async function waitForChange(
   }
 
   disconnected?.throwIfAborted();
+}
+
+/**
+ * Waits until one of the owner's events or changes satisfies `wakes`, or the
+ * wait runs out. It subscribes synchronously, so a caller that just read the
+ * store misses nothing in between.
+ */
+export async function waitForStore(
+  store: Store,
+  owner: string,
+  ms: number,
+  wakes: { event: (event: Event) => boolean; change?: () => boolean },
+  disconnected?: AbortSignal,
+) {
+  const changed = new AbortController();
+
+  const onEvent = (event: Event, eventOwner: string) => {
+    if (eventOwner === owner && wakes.event(event)) changed.abort();
+  };
+
+  const onChange = (changedOwner?: string) => {
+    if (changedOwner === owner && wakes.change?.()) changed.abort();
+  };
+
+  store.bus.on("event", onEvent);
+  store.bus.on("change", onChange);
+
+  try {
+    await waitForChange(ms, changed.signal, disconnected);
+  } finally {
+    store.bus.off("event", onEvent);
+    store.bus.off("change", onChange);
+  }
 }
 
 /** Hold only while every requested part is current. */

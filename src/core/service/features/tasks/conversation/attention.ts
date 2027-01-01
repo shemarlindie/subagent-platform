@@ -35,7 +35,7 @@ type Attention = {
 };
 
 /** The start of what the user or worker wrote, as a reason. */
-const snippet = (text: string) => replyExcerpt(text, 200);
+export const snippet = (text: string) => replyExcerpt(text, 200);
 
 const FOLLOW_RESPONSE = "Follow pending_response from get_task.";
 const RESUME = "Ask the user whether to go on, then use resume_queue.";
@@ -50,7 +50,7 @@ function heldStep(task: Task) {
 }
 
 /** What the task can't go on without. */
-function waitingOn(
+export function waitingOn(
   c: Control,
   task: Task,
   reply?: ReplyExcerpt,

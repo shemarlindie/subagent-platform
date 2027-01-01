@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 import { expect, test, type TestContext } from "vitest";
 
@@ -10,7 +11,9 @@ import {
 import { testTask } from "../../../../../tests/support/task.ts";
 import type { PendingTaskUpdates } from "../../../shared/tasks/conversation/parent-updates.ts";
 import type { Task } from "../../../shared/tasks/model.ts";
+import { RATE_LIMIT_WAIT } from "../../../shared/tasks/task-status.ts";
 import type { WrapUp } from "../../../shared/tasks/wrap-up-contract.ts";
+import type { waitForTasks } from "../../features/tasks/conversation/task-wait.ts";
 import { Control } from "../../features/tasks/runtime/control.ts";
 import { Store } from "../../features/tasks/storage/store.ts";
 import { Workspaces } from "../../features/workspaces/workspace.ts";
@@ -281,4 +284,117 @@ test("the attention summary lists a chat's waits and unread news, and marks noth
 
   // Without the chat's ID, the summary would cover every chat.
   await expect(summary()).rejects.toThrow("ID is unknown");
+});
+
+test("a chat wait returns each task's change once and ignores progress", async (context) => {
+  const { store, save, parent } = await setup(context);
+  let marker: string | undefined;
+
+  /** What a wait returns when `change` happens while it is held. */
+  const next = async (change?: () => void | Promise<void>) => {
+    const wait = parent("wait_for_tasks", {
+      conversation_id: "chat",
+      marker,
+    }) as ReturnType<typeof waitForTasks>;
+
+    await change?.();
+    const result = await wait;
+    marker = result.marker;
+
+    return result.changed;
+  };
+
+  const end = (id: string, status: "completed" | "interrupted" | "failed") =>
+    store.event(save(id, { status }), `task.${status}`);
+
+  const replying = save("replying", { status: "running" });
+  const asking = save("asking", { status: "running" });
+  const limited = save("limited", { status: "running" });
+
+  // A reply doesn't finish a task that is still running.
+  store.event(replying, "agent.reply", { text: "Done", turn: 1 });
+
+  const finished = await next(async () => {
+    store.event(asking, "agent.message", { role: "assistant", text: "Hm" });
+
+    store.event(
+      save("foreign", { conversation_id: "other" }),
+      "task.completed",
+    );
+
+    // A wait that either of these ended would return nothing.
+    await setImmediate();
+    end("replying", "completed");
+  });
+
+  expect(finished).toMatchObject([
+    { id: "replying", kind: "finished", reason: "Done" },
+  ]);
+
+  const request = {
+    id: "ask",
+    kind: "permission" as const,
+    tool: "Tool",
+    input: {},
+  };
+
+  const asked = await next(() => {
+    save("asking", { status: "waiting", pending_input: request });
+    store.event(asking, "agent.input_required", { request });
+  });
+
+  expect(asked).toMatchObject([
+    { id: "asking", next_step: "The user answers it in the panel." },
+  ]);
+
+  const paused = await next(() => {
+    store.eventOpaque(limited, "claude.activity", {
+      activity: {
+        liveStatus: true,
+        statusTitle: RATE_LIMIT_WAIT,
+        statusState: "info",
+        resetsAt: 1_800_000_000,
+      },
+    });
+  });
+
+  expect(paused).toMatchObject([
+    { id: "limited", resets_at: "2027-01-15T08:00:00.000Z" },
+  ]);
+
+  // Changes between waits. The stop counts over the earlier reply.
+  end("replying", "interrupted");
+
+  save("reviewed", {
+    status: "waiting",
+    project_review: {
+      id: "review",
+      group: "group",
+      source: "/repo",
+      kind: "allow",
+      provider: "fixture",
+      repository: "/repo",
+    },
+  });
+
+  const kinds = (changed: Awaited<ReturnType<typeof next>>) =>
+    Object.fromEntries(changed.map(({ id, kind }) => [id, kind]));
+
+  const missed = { replying: "stopped", reviewed: "project_review" };
+  expect(kinds(await next())).toEqual(missed);
+
+  const failed = await next(() => {
+    end("limited", "failed");
+  });
+
+  expect(kinds(failed)).toEqual({ limited: "failed" });
+
+  // Without the marker, the parent gets what it hasn't read and what's stuck.
+  marker = undefined;
+
+  expect(kinds(await next())).toEqual({
+    ...missed,
+    asking: "permission",
+    limited: "failed",
+  });
 });

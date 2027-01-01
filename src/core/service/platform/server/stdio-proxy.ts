@@ -1,6 +1,24 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { randomBytes } from "node:crypto";
+
+import {
+  acceptedContent,
+  createRequestStateCodec,
+  inputRequired,
+  McpServer,
+  type CallToolResult,
+  type InputRequiredResult,
+  type ServerContext,
+} from "@modelcontextprotocol/server";
+import {
+  declaresTasksExtension,
+  InMemoryTaskStore,
+  TasksExtension,
+} from "@modelcontextprotocol/server/ext/tasks";
+import {
+  serveStdio,
+  StdioServerTransport,
+} from "@modelcontextprotocol/server/stdio";
+import { z } from "zod";
 
 import type { WslPaths } from "../../../shared/filesystem/wsl-paths.ts";
 import {
@@ -11,6 +29,7 @@ import {
 } from "../../../shared/panel/tool-reply.ts";
 import { MAX_UPDATE_WAIT_MS } from "../../../shared/tasks/conversation/drafts.ts";
 import { MAX_MESSAGE_WAIT_SECONDS } from "../../features/tasks/conversation/message-poll.ts";
+import type { TaskChanges } from "../../features/tasks/conversation/task-wait.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
 import { readHints, type HostAdapter } from "../host/host-adapter.ts";
 import { delegationPanel } from "../panel/panel.ts";
@@ -29,35 +48,88 @@ import {
   toolStructuredContent,
   withConversation,
 } from "./tools.ts";
+import type { AnyTool } from "./tools/definition.ts";
 import { confirmationRequired } from "./tools/response.ts";
 
-/** A cancelled tool call must also dismiss its outstanding host confirmation. */
-async function confirmProject(
-  server: McpServer,
-  message: string,
-  signal: AbortSignal,
-) {
-  const result = await server.server
-    .elicitInput(
-      {
-        message,
-        requestedSchema: {
-          type: "object",
-          properties: {
-            confirm: { type: "boolean", title: "Confirm this decision" },
-          },
-          required: ["confirm"],
-        },
-      },
-      { signal, timeout: 150000 },
-    )
-    .catch(() => undefined);
+const confirmation = z.object({
+  confirm: z.boolean().meta({ title: "Confirm this decision" }),
+});
 
-  return (
-    !signal.aborted &&
-    result?.action === "accept" &&
-    result.content?.confirm === true
-  );
+type Decision = Pick<z.infer<typeof confirmationRequired>, "next_step"> & {
+  answer: Record<string, unknown>;
+};
+
+/** Seals the decision the user sees, so their answer can't approve another. */
+const decisions = createRequestStateCodec<Decision>({ key: randomBytes(32) });
+
+/**
+ * Forwards an answer. When the decision is the user's, it asks them in the
+ * host, which repeats the call with what they said.
+ */
+async function respond(
+  forwardTool: ForwardTool,
+  args: Record<string, unknown>,
+  mcpReq: ServerContext["mcpReq"],
+): Promise<ToolReply | InputRequiredResult> {
+  const asked = mcpReq.requestState<Decision>();
+
+  if (asked) {
+    mcpReq.signal.throwIfAborted();
+
+    return acceptedContent(mcpReq.inputResponses, "decision", confirmation)
+      ?.confirm
+      ? forwardTool("app_respond", asked.answer, mcpReq)
+      : { error: "No confirmation received. " + asked.next_step };
+  }
+
+  const reply = await forwardTool("respond", args, mcpReq);
+
+  const pending =
+    "result" in reply
+      ? confirmationRequired.safeParse(reply.result).data
+      : undefined;
+
+  if (!pending) return reply;
+  const { message, answer } = pending.confirmation_required;
+
+  return inputRequired({
+    inputRequests: {
+      decision: inputRequired.elicit({
+        message,
+        requestedSchema: confirmation,
+      }),
+    },
+    requestState: await decisions.mint({
+      answer: "type" in answer ? answer : { type: "project_review", ...answer },
+      next_step: pending.next_step,
+    }),
+  });
+}
+
+function toolResult(d: AnyTool, reply: ToolReply): CallToolResult {
+  if ("error" in reply) return toolError(reply);
+
+  return {
+    isError: false,
+    content: [{ type: "text", text: JSON.stringify(reply) }],
+    structuredContent: toolStructuredContent(d, reply.result),
+  };
+}
+
+/** Repeats the service's short waits until a task changes or none are running. */
+async function waitUntilChanged(
+  forwardTool: ForwardTool,
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<ToolReply> {
+  for (;;) {
+    const reply = await forwardTool("wait_for_tasks", args, { signal });
+    if ("error" in reply) return reply;
+
+    const { changed, running, marker } = reply.result as TaskChanges;
+    if (changed.length || !running) return reply;
+    args = { ...args, marker };
+  }
 }
 
 /**
@@ -77,6 +149,10 @@ function serviceTimeout(name: string, args: Record<string, unknown>) {
     return Math.ceil(seconds * 1000) + 10000;
   }
 
+  if (name === "wait_for_tasks") {
+    return MAX_MESSAGE_WAIT_SECONDS * 1000 + 10000;
+  }
+
   if (name === "app_wait_for_updates") {
     return Math.min(Number(args.wait_ms) || 0, MAX_UPDATE_WAIT_MS) + 10000;
   }
@@ -84,13 +160,11 @@ function serviceTimeout(name: string, args: Record<string, unknown>) {
   return 30000;
 }
 
-type ProxyRequest = { _meta?: Record<string, unknown>; signal: AbortSignal };
-
 /** Forwards a known tool with the hints its host provided, including user tools. */
 export type ForwardTool = (
   tool: string,
   args: Record<string, unknown>,
-  extra?: ProxyRequest,
+  extra?: Pick<ServerContext["mcpReq"], "_meta" | "signal">,
 ) => Promise<ToolReply>;
 
 export interface StdioProxyOptions {
@@ -117,7 +191,7 @@ export interface StdioProxyOptions {
  * launches the shared service and forwards every tool call to its tool API,
  * with the hints the host attached.
  */
-export async function runStdioProxy({
+export function runStdioProxy({
   host,
   name,
   extend,
@@ -201,102 +275,129 @@ export async function runStdioProxy({
   // Start finding or launching the service now. Calls wait for it.
   service.connect().catch(() => {});
 
-  const server = new McpServer(
-    { name, version: packageVersion, icons: productGlyphIcons },
-    { instructions: host.instructions, capabilities: host.capabilities },
-  );
+  // The host chooses the protocol version with its first message.
+  const createServer = async () => {
+    const waits = new InMemoryTaskStore();
+    const tasks = host.continuesFromTasks && new TasksExtension(waits);
 
-  const extended = new Set((await extend?.(server, forwardTool)) ?? []);
+    const server = new McpServer(
+      { name, version: packageVersion, icons: productGlyphIcons },
+      {
+        instructions: host.instructions,
+        capabilities: host.capabilities,
+        extensions: tasks ? [tasks] : [],
+        requestState: decisions,
+      },
+    );
 
-  for (const [tool, d] of Object.entries(tools)) {
-    if (extended.has(tool)) continue;
-    // Only an embedded panel needs the user's tools and its own context.
-    if (!host.panel && (d.userOnly || d.conversation === "panel")) continue;
+    const extended = new Set((await extend?.(server, forwardTool)) ?? []);
 
-    server.registerTool(
-      tool,
-      toolRegistration(d, host),
-      async (args, extra: ProxyRequest): Promise<CallToolResult> => {
-        let reply = await forwardTool(tool, args, extra);
+    for (const [tool, d] of Object.entries(tools)) {
+      if (extended.has(tool)) continue;
+      // Only an embedded panel needs the user's tools and its own context.
+      if (!host.panel && (d.userOnly || d.conversation === "panel")) continue;
 
-        const confirmation =
-          tool === "respond" && "result" in reply
-            ? confirmationRequired.safeParse(reply.result).data
-            : undefined;
+      server.registerTool(
+        tool,
+        toolRegistration(d, host),
+        async (args, ctx: ServerContext) => {
+          const { mcpReq } = ctx;
 
-        if (confirmation) {
-          const { message, answer } = confirmation.confirmation_required;
+          if (
+            tool === "wait_for_tasks" &&
+            tasks &&
+            declaresTasksExtension(ctx)
+          ) {
+            const task = await tasks.create(ctx, { ttlMs: null });
+            const wait = waits.handle(task.taskId);
 
-          if (!(await confirmProject(server, message, extra.signal))) {
-            return toolError(
-              "No confirmation received. " + confirmation.next_step,
+            // The chat can change during the wait, as with `/clear`.
+            const chatArgs = withConversation(
+              d.conversation,
+              args,
+              hintsFor(mcpReq._meta),
             );
+
+            void waitUntilChanged(forwardTool, chatArgs, wait.signal).then(
+              (changes) => wait.complete(toolResult(d, changes)),
+            );
+
+            return task;
           }
 
-          reply = await forwardTool(
-            "app_respond",
-            "type" in answer ? answer : { type: "project_review", ...answer },
-            extra,
-          );
-        }
+          const reply =
+            tool === "respond"
+              ? await respond(forwardTool, args, mcpReq)
+              : await forwardTool(tool, args, mcpReq);
 
-        if ("error" in reply) {
-          return toolError(reply);
-        }
+          return "resultType" in reply ? reply : toolResult(d, reply);
+        },
+      );
+    }
 
-        return {
-          isError: false,
-          content: [{ type: "text", text: JSON.stringify(reply) }],
-          structuredContent: toolStructuredContent(d, reply.result),
-        };
-      },
-    );
-  }
+    if (host.panel) {
+      const panel = delegationPanel(
+        host.panel,
+        packagePath("dist/app.html"),
+        undefined,
+        async (args) =>
+          unwrapToolReply(await forwardTool("get_panel_context", args)),
+      );
 
-  if (host.panel) {
-    const panel = delegationPanel(
-      host.panel,
-      packagePath("dist/app.html"),
-      undefined,
-      async (args) =>
-        unwrapToolReply(await forwardTool("get_panel_context", args)),
-    );
+      server.registerTool(
+        panel.name,
+        panel.tool,
+        async (args, { mcpReq }): Promise<CallToolResult> => {
+          try {
+            return await panel.open(
+              withConversation("panel", args, hintsFor(mcpReq._meta)),
+            );
+          } catch (error) {
+            return toolError(String(error));
+          }
+        },
+      );
 
-    server.registerTool(
-      panel.name,
-      panel.tool,
-      async (args, extra): Promise<CallToolResult> => {
-        try {
-          return await panel.open(
-            withConversation("panel", args, hintsFor(extra._meta)),
-          );
-        } catch (error) {
-          return toolError(String(error));
-        }
-      },
-    );
+      server.registerResource(
+        panel.title,
+        panel.uri,
+        panel.resource,
+        panel.read,
+      );
 
-    server.registerResource(panel.title, panel.uri, panel.resource, panel.read);
+      server.registerTool(
+        panel.global.name,
+        panel.global.tool,
+        async (): Promise<CallToolResult> => {
+          try {
+            return await panel.global.open();
+          } catch (error) {
+            return toolError(String(error));
+          }
+        },
+      );
+    }
 
-    server.registerTool(
-      panel.global.name,
-      panel.global.tool,
-      async (): Promise<CallToolResult> => {
-        try {
-          return await panel.global.open();
-        } catch (error) {
-          return toolError(String(error));
-        }
-      },
-    );
-  }
+    return server;
+  };
 
-  server.server.onerror = (error) =>
-    console.error(`Proxy transport error: ${error.message}`);
+  // Match the service's 70 MiB upload routes. The SDK defaults to 10 MiB.
+  const transport = new StdioServerTransport(process.stdin, process.stdout, {
+    maxBufferSize: 70 * 1024 * 1024,
+  });
+
+  serveStdio(createServer, {
+    transport,
+    onerror: (error) =>
+      console.error(`Proxy transport error: ${error.message}`),
+  });
 
   // After an oversized frame or a failed write, the transport pauses stdin.
   // Waiting for EOF would leave the proxy and its presence stream alive.
-  server.server.onclose = () => {
+  const close = transport.onclose;
+
+  transport.onclose = () => {
+    close?.();
     const stdinClosed = process.stdin.readableEnded || process.stdin.destroyed;
 
     console.error(
@@ -305,13 +406,6 @@ export async function runStdioProxy({
 
     process.exit(stdinClosed ? 0 : 1);
   };
-
-  // Match the service's 70 MiB upload routes. The SDK defaults to 10 MiB.
-  await server.connect(
-    new StdioServerTransport(process.stdin, process.stdout, {
-      maxBufferSize: 70 * 1024 * 1024,
-    }),
-  );
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {

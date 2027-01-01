@@ -253,8 +253,9 @@ keeps the same poll running while the conversation has active tasks. It receives
 compact task previews only when they change. After a pause or connection
 failure, the next poll returns immediately.
 
-The parent can long-poll `list_messages` for worker results. The service records
-which updates the parent has read, and the panel can send the rest to the chat
-on request. See [Pending worker updates](panel-guide.md#pending-worker-updates)
-and
+The parent follows its tasks with
+[`wait_for_tasks`](mcp-reference.md#waiting-for-tasks) and reads results with
+`list_messages`. The service records which updates the parent has read, and the
+panel can send the rest to the chat on request. See
+[Pending worker updates](panel-guide.md#pending-worker-updates) and
 [Panel messages to the parent chat](host-capabilities.md#panel-messages-to-the-parent-chat).

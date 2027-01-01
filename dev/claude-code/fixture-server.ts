@@ -1,7 +1,7 @@
 // Answers the Claude Code mod from the panel's fixtures, as the plugin's MCP
 // server answers its `panel_call` tool. No service or model runs.
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
 import { changedPreviews } from "../../src/core/service/features/tasks/conversation/task-previews.ts";
 import type { ForwardTool } from "../../src/core/service/platform/server/stdio-proxy.ts";

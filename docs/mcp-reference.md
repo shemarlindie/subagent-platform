@@ -5,8 +5,8 @@ HTTP `/mcp` endpoint also serve the Delegated Work MCP App. Claude Code's
 [native pane](host-capabilities.md#claude-code) uses a private
 [`panel_call` tool](architecture.md#runtime-boundaries) for panel actions.
 
-The HTTP endpoint uses protocol revision `2026-07-28`. Use tool discovery for
-current input schemas.
+The HTTP endpoint uses protocol revision `2026-07-28`. The stdio proxies also
+serve older revisions. Use tool discovery for current input schemas.
 
 ## Task tools
 
@@ -44,6 +44,19 @@ Set per-task permissions under `provider_options.codex` or
 for one task. Only you can turn off a sandbox enabled in settings. See
 [Worker permissions](configuration.md#worker-permissions) and
 [Session restrictions](configuration.md#session-restrictions).
+
+### Waiting for tasks
+
+Each `wait_for_tasks` result has a `marker`. Pass it to the next call to get
+what changed since, including between calls. A first call without `marker`
+returns unread replies and tasks that can't go on. Waiting marks nothing as
+read.
+
+A call lasts up to 50 seconds. In an interactive Claude Code chat, the proxy
+answers with an
+[MCP task](https://code.claude.com/docs/en/mcp#mcp-tasks-that-run-on-the-server)
+that lasts until something changes or Claude Code closes, and the result wakes
+the chat.
 
 ### Worker plans
 
@@ -229,10 +242,10 @@ the caller and returns the saved path. See
 
 ## Parent delegation protocol
 
-Server instructions give the delegation workflow, and the `list_messages`
-description carries the
+Server instructions give the delegation workflow. The `wait_for_tasks`
+description covers waiting, and the `list_messages` description carries the
 [supervision protocol](../src/core/shared/tasks/conversation/parent-protocol.ts)
-on polling and completion. Each rule appears once in what the model sees.
+on decisions and completion.
 
 Tool descriptions own each tool's contract, because hosts can drop server
 instructions. The delegation skill covers the judgment calls the tools leave to

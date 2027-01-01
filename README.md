@@ -54,7 +54,7 @@ You need:
   in with your
   [subscription](https://code.claude.com/docs/en/legal-and-compliance#usage-policy)
   or an API key
-- [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 0.172.0 or later, signed
+- [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 0.173.0 or later, signed
   in
 
 [Windows support](docs/codex-cli.md#windows) is experimental. You can also

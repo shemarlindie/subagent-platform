@@ -1,4 +1,3 @@
-import type { Event } from "../../../../shared/events/types.ts";
 import { toWindowsPath } from "../../../../shared/filesystem/wsl-paths.ts";
 import {
   conversation,
@@ -14,7 +13,7 @@ import type { Visuals } from "../../visuals/visuals.ts";
 import { pendingResponse } from "../input/pending-response.ts";
 import type { Control } from "../runtime/control.ts";
 import type { Store } from "../storage/store.ts";
-import { waitForChange } from "./updates.ts";
+import { waitForStore } from "./updates.ts";
 
 /** The longest a parent's message read may wait. */
 export const MAX_MESSAGE_WAIT_SECONDS = 50;
@@ -50,34 +49,16 @@ export async function pollMessages(
   let result = read();
 
   if (!result.settled && waitSeconds > 0) {
-    const changed = new AbortController();
-
-    const onEvent = (event: Event, eventOwner: string) => {
-      if (
-        eventOwner === owner &&
-        event.task_id === id &&
-        WAKE.has(event.type)
-      ) {
-        changed.abort();
-      }
-    };
-
-    const onChange = (changedOwner: string | undefined) => {
-      if (changedOwner === owner && store.find(id, owner)?.project_review) {
-        changed.abort();
-      }
-    };
-
-    store.bus.on("change", onChange);
-    // The read and subscription are synchronous, so a task event cannot fall between them.
-    store.bus.on("event", onEvent);
-
-    try {
-      await waitForChange(waitSeconds * 1000, changed.signal, signal);
-    } finally {
-      store.bus.off("event", onEvent);
-      store.bus.off("change", onChange);
-    }
+    await waitForStore(
+      store,
+      owner,
+      waitSeconds * 1000,
+      {
+        event: (event) => event.task_id === id && WAKE.has(event.type),
+        change: () => !!store.find(id, owner)?.project_review,
+      },
+      signal,
+    );
 
     result = read();
   }

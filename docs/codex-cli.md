@@ -1,7 +1,7 @@
 # Codex worker
 
 Codex tasks run the Codex CLI you already have, with your sign-in and settings.
-[Install Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 0.172.0 or later
+[Install Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 0.173.0 or later
 and run `codex login`, unless your Codex settings choose a model provider that
 needs no OpenAI sign-in. It works on macOS, Linux and Windows (experimental), on
 x64 and ARM64.

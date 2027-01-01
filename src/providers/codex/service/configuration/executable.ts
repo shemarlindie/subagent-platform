@@ -18,7 +18,7 @@ import { formattedMessage } from "../../../../core/shared/formatted-message.ts";
 import type { ProviderReadiness } from "../../../../core/shared/providers/types.ts";
 
 /** Oldest CLI release the worker accepts. */
-export const minimum = "0.172.0";
+export const minimum = "0.173.0";
 
 /** Latest CLI release that passed live qualification. About recommends it. */
 export const qualified = "0.180.0";

@@ -197,5 +197,5 @@ WORKDIR /etc/codex
 ```
 
 ```sh
-docker buildx build --load --network=none -t codex-policy-probe:0.172.0 .
+docker buildx build --load --network=none -t codex-policy-probe:0.173.0 .
 ```

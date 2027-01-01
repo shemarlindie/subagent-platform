@@ -21,19 +21,15 @@ import { serviceIdentity } from "../../../src/core/service/platform/service/iden
 import { isProcessRunning } from "../../../src/core/service/platform/service/process-info.ts";
 import { listenOnFreePort, testDirectory } from "../../support/helpers.ts";
 import { freePort, stopService } from "../../support/service.ts";
-import { proxy } from "../../support/stdio.ts";
+import { proxy, proxyTransport } from "../../support/stdio.ts";
 
 /** A short idle grace, so the tests don't wait out the real one. */
 const idleGrace = 500;
 
 const token = "test-token";
 
-/** Run a built proxy against a loopback service that the test controls. */
-async function proxyWithStub(
-  t: TestContext,
-  listener: RequestListener,
-  paneKey?: string,
-) {
+/** A loopback service that the test controls. */
+async function stubService(t: TestContext, listener: RequestListener) {
   const server = createServer((req, res) => {
     res.setHeader("Content-Type", "application/json");
     listener(req, res);
@@ -45,9 +41,17 @@ async function proxyWithStub(
     () => new Promise<void>((done) => server.close(() => done())),
   );
 
+  return { data: await testDirectory(t, "stdio-proxy-"), port };
+}
+
+async function proxyWithStub(
+  t: TestContext,
+  listener: RequestListener,
+  paneKey?: string,
+) {
   return proxy(
     t,
-    { data: await testDirectory(t, "stdio-proxy-"), port },
+    await stubService(t, listener),
     {
       SUBAGENT_PLATFORM_TOKEN: token,
       ...(paneKey && {
@@ -322,6 +326,81 @@ test("panel_call checks the pane key before forwarding user actions or changing 
       { ...listArgs, conversation_id },
       directory,
     ]),
+  ]);
+});
+
+test("Claude Code gets a wait as an MCP task that finishes once a task changes", async (t) => {
+  const waits: Promise<unknown>[] = [];
+  const finished = { changed: [{ id: "task" }], running: 1, marker: "9" };
+
+  const service = await stubService(t, (req, res) => {
+    if (req.url === "/health") return answerHealth(req, res);
+    let result: object = { projects: [] };
+
+    if (req.url?.endsWith("/wait_for_tasks")) {
+      result = waits.length
+        ? finished
+        : { changed: [], running: 1, marker: "5" };
+
+      waits.push(json(req));
+    }
+
+    res.end(JSON.stringify({ result }));
+  });
+
+  const transport = proxyTransport(
+    service,
+    { SUBAGENT_PLATFORM_TOKEN: token },
+    "dist/claude-code-stdio.js",
+  );
+
+  t.onTestFinished(() => transport.close());
+  await transport.start();
+  let id = 0;
+
+  // The client SDK stops at MCP 2025-11-25, which has no tasks extension.
+  const request = async (method: string, params: object) => {
+    const reply = new Promise((done) => (transport.onmessage = done));
+
+    await transport.send({
+      jsonrpc: "2.0",
+      id: ++id,
+      method,
+      params: {
+        ...params,
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
+          "io.modelcontextprotocol/clientCapabilities": {
+            extensions: { "io.modelcontextprotocol/tasks": {} },
+          },
+        },
+      },
+    });
+
+    return reply;
+  };
+
+  const task = await request("tools/call", {
+    name: "wait_for_tasks",
+    arguments: { conversation_id: "chat", marker: "3" },
+  });
+
+  expect(task).toMatchObject({ result: { resultType: "task" } });
+  const { taskId } = (task as { result: { taskId: string } }).result;
+
+  await vi.waitFor(async () =>
+    expect(await request("tasks/get", { taskId })).toMatchObject({
+      result: {
+        status: "completed",
+        result: { structuredContent: { result: finished } },
+      },
+    }),
+  );
+
+  assert.deepEqual(await Promise.all(waits), [
+    { conversation_id: "chat", marker: "3" },
+    { conversation_id: "chat", marker: "5" },
   ]);
 });
 

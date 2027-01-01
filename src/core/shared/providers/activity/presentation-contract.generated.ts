@@ -94,6 +94,7 @@ export const activityPresentationSchema: z.ZodType<ActivityPresentation> =
           z.literal("info"),
         ])
         .optional(),
+      resetsAt: z.number().optional(),
       operation: z
         .object({
           id: z.string(),
