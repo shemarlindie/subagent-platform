@@ -38,7 +38,10 @@ test("what matters most in the prompt fits a terminal's width", () => {
     .split("\n")
     .map((line) => line.slice(0, 74));
 
-  expect(summary).toMatch(/3 tasks, worker and child sessions, pending work/);
+  expect(summary).toMatch(
+    /3 tasks, uncommitted worktree changes, worker sessions/,
+  );
+
   expect(busy).toContain("stops its turn, deletes branch and worktree");
   expect(crashed).toContain("deletes branch and worktree (may be in use)");
   expect(moved).toContain("keeps /elsewhere and agent/moved");

@@ -53,12 +53,12 @@ export function deletionPrompt({
   if (!confirmation) throw new Error(sessionDeletion.message);
 
   const count = tasks.length === 1 ? "1 task" : `${tasks.length} tasks`;
-  const sessions = includeSession ? ", worker and child sessions" : "";
+  const sessions = includeSession ? ", worker sessions, child sessions" : "";
 
   return {
     confirmation_required: {
       message: [
-        `Permanently delete ${count}${sessions}, pending work, branches, uncommitted worktree changes, worktrees, and history?`,
+        `Permanently delete ${count}, uncommitted worktree changes${sessions}, pending work, branches, worktrees, and history?`,
         ...tasks.map(taskLine),
       ].join("\n"),
       answer: {
