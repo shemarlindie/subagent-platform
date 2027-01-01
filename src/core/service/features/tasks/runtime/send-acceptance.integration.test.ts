@@ -47,7 +47,6 @@ test("failed send acceptance restores send fields and keeps active references", 
     commitSend(store, task, () => {
       task.pending_steers.length = 0;
       task.queue.splice(0, 1);
-      task.budget = { max_cost_usd: 2 };
       task.status = "queued";
       delete task.queue_paused;
       delete task.error;

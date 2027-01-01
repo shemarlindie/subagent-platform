@@ -1,20 +1,13 @@
 import { createHash } from "node:crypto";
 
 import type { AttachmentInput } from "../../../../shared/attachments/model.ts";
-import type { changeCostLimit } from "../../../../shared/tasks/budget.ts";
 import { SendRejectedError } from "../../../../shared/tasks/conversation/send-errors.ts";
-import type {
-  BudgetRaise,
-  Delivery,
-  Sender,
-  Task,
-} from "../../../../shared/tasks/model.ts";
+import type { Delivery, Sender, Task } from "../../../../shared/tasks/model.ts";
 import type { SendState } from "../storage/message-store.ts";
 import type { Store } from "../storage/store.ts";
 
 export type SendOptions = {
   delivery?: Delivery;
-  budget?: BudgetRaise;
   request_id?: string;
   attachments?: AttachmentInput[];
 };
@@ -23,8 +16,6 @@ export type SentMessage = {
   task: Task;
   message_id: string;
   state: SendState;
-  /** Reports a requested cost limit raise. A replayed receipt has none. */
-  budget?: ReturnType<typeof changeCostLimit>;
 };
 
 export type RecordSend = (messageId: string, state: SendState) => void;
@@ -70,7 +61,8 @@ export class SendRequests {
         JSON.stringify({
           message,
           delivery: options.delivery ?? "steer",
-          budget: options.budget ? Object.entries(options.budget) : null,
+          // Saved receipts hash this field, so it stays for them to match.
+          budget: null,
           // Left out when empty, so earlier receipts still match.
           ...(options.attachments?.length
             ? {
