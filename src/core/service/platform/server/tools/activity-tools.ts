@@ -7,6 +7,7 @@ import { taskCursor, taskId, tool, type ToolContext } from "./definition.ts";
 export function agentActivityTools({ c, owner }: ToolContext) {
   return {
     list_events: tool({
+      title: "Read task activity",
       readOnly: true,
       description:
         "Read the full ordered execution log after an optional cursor: tool calls, worker messages and lifecycle events. For the conversation, use list_messages.",
@@ -20,6 +21,7 @@ export function agentActivityTools({ c, owner }: ToolContext) {
 export function activityTools(c: Control, owner: string) {
   return {
     app_get_original_response: tool({
+      title: "Read original response",
       readOnly: true,
       description:
         "User interface only: resolve one original response belonging to this task. Missing originals return unavailable.",
@@ -37,6 +39,7 @@ export function activityTools(c: Control, owner: string) {
       },
     }),
     app_get_turn_activity: tool({
+      title: "Read turn activity",
       readOnly: true,
       description:
         "User interface only: one turn's activity for the panel's Activity tab: the events after the previous turn's closing status event through this turn's, or to the newest event while the turn runs. Its newest events come with a tally of the older ones, as a view's Activity gives them.",

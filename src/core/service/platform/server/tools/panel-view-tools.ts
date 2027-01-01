@@ -51,6 +51,7 @@ function planUsageFor(c: Control, selected?: string) {
 export function agentPanelTools({ c, owner, host }: ToolContext) {
   return {
     get_panel_context: tool({
+      title: "Get panel defaults",
       readOnly: true,
       conversation: "panel",
       description:
@@ -72,6 +73,7 @@ export function panelViewTools(
   planUsageProvider?: string,
 ) {
   const list = tool({
+    title: "List tasks in panel",
     readOnly: true,
     description: `User interface only: list task summaries newest first. Filter by project for a group, repository for one checkout or archive_root for a saved project's archive (null for other archived tasks). include adds tasks outside the filters within the same conversation. read_completed controls completed tasks the user has read, except pinned, included and newest tasks. none skips them, all returns them and page returns ${READ_COMPLETED_PAGE_SIZE} per project. Pass back read_completed_through cursors and use read_completed_page for the next page of one project. search matches titles, descriptions, worker profiles, IDs, checkout paths and launch branches. Results count omitted tasks by project in read_completed and omitted matches in read_completed_matching.`,
     schema: taskListInput.extend({
@@ -223,6 +225,7 @@ export function panelViewTools(
   return {
     app_list_tasks: list,
     app_get_attachment: tool({
+      title: "Read attachment",
       readOnly: true,
       description:
         "User interface only: a page of a task's attachment, by the id of the message it came with and its position in that message, with the attachment's metadata. state is unavailable when its stored file is missing, too large or not UTF-8 text. Pass next_cursor for more content.",
@@ -238,6 +241,7 @@ export function panelViewTools(
         ),
     }),
     app_get_attachment_path: tool({
+      title: "Find attachment file",
       readOnly: true,
       description:
         "User interface only: { path }, the absolute path of a task's stored attachment, by the id of the message it came with and its position in that message, for the host to open. Fails when the stored file is missing.",
@@ -251,6 +255,7 @@ export function panelViewTools(
       }),
     }),
     app_get_visual: tool({
+      title: "Read visual",
       readOnly: true,
       description:
         "User interface only: a page of a visual the worker showed, by the file its version recorded: UTF-8 text for HTML and SVG, base64 for PNG and JPEG. Pass next_cursor for more content. Fails when the task recorded no such file, or the file is missing or changed.",
@@ -262,6 +267,7 @@ export function panelViewTools(
         c.visuals.page(c.store.get(a.task_id, owner).id, a.file, a.cursor),
     }),
     app_get_viewed_image: tool({
+      title: "Read viewed image",
       readOnly: true,
       description:
         "User interface only: a base64 page of an image the task's worker viewed, as it is on disk now, by the path its event recorded. state is unavailable when the file is missing. Pass next_cursor for more content. Fails when the worker didn't view that path, or the file is too large or not an image.",
@@ -278,6 +284,7 @@ export function panelViewTools(
         ),
     }),
     app_get_task_file_path: tool({
+      title: "Find task file",
       readOnly: true,
       description:
         "User interface only: { path }, the absolute path of a file in a task's workspace, for the host to open. path is relative to the workspace or absolute.",
@@ -290,12 +297,14 @@ export function panelViewTools(
       }),
     }),
     app_stage_file: tool({
+      title: "Save draft file",
       description:
         'User interface only: writes a draft file the user wants to open before sending it, and returns { id, path }: its content hash and absolute path. A send can pass { source: "upload", name, summary, staged: id } in place of its data while the copy exists. A copy not staged again for a day can be removed.',
       schema: stageFileSchema,
       run: (a) => c.attachments.staged.stage(a.name, a.data),
     }),
     app_wait_for_updates: tool({
+      title: "Wait for panel updates",
       readOnly: true,
       description: `User interface only: waits for something the panel should show. It returns the owner's current revision as soon as it differs from after, and with a draft target, as soon as that task's draft grows past after_length, becomes another message or clears; otherwise after wait_ms (at most ${MAX_UPDATE_WAIT_MS}). A wait with replaces ends the owner's wait whose wait_id it names at once, or that wait as soon as it arrives within 30 seconds. Without after, or with wait_ms 0, it returns at once, so it also reads a draft. A revision is boot:count, and the count only grows within a boot. With previews, it returns the conversation’s unarchived task previews and their hash when previews.hash is missing or the previews have changed since after. With view, it also returns view as of the returned revision, with built_at in epoch milliseconds and json_bytes, the UTF-8 size of its other fields as JSON. Its settings are the owner's panel settings, values.panel in get_settings. plan_usage, present when the plan_usage_meter panel setting is on and a provider reported its account usage, contains { provider, plan, windows: [{ id, label, utilization as a fraction, resetsAt in Unix seconds }], read_at when last read successfully in epoch milliseconds, stale when a refresh failed }. An empty windows list means quota is unavailable. Its projects are as list_projects returns them, and its list takes app_list_tasks arguments and returns that shape. chat { items, earlier, older, next_cursor } is a task's Chat after a cursor: its messages, an outcome row for each turn's end, and notes for a new session, a recreated worktree and compaction. Cursor 0 returns the latest page from the start of a turn, reaching back to an unread task's first unread item. With from, the panel's first item, a read returns only items from its turn on, and older adds the page before it as earlier. older in the result means earlier items remain. Messages carry their attachments. An item read again replaces the earlier one with its id. activity { events, dropped } holds a task's newest Activity events after a cursor, with a tally of the older events outside the window. pending { tasks } groups updates the parent chat hasn't seen by task, newest first. It includes replies, failures, budget stops and requests the parent can answer. It excludes archived tasks. wsl { distro, drives: [{ drive, path }] }, present when the service runs in WSL, says how its paths map to Windows. updating is true while a newer service waits for running turns to end before it takes over. The wait leaves view out when only the draft changed, and leaves out chat and activity for a task the owner doesn't have.`,
       schema: z.strictObject({

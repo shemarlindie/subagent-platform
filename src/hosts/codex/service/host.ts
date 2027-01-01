@@ -13,6 +13,7 @@ import {
 import {
   composerMentionsEnabled,
   mentionSearchSchema,
+  mentionSearchToolConfig,
   mentionSearchToolName,
   registerMentions,
   searchAgentMentions,
@@ -72,6 +73,7 @@ export const codexHost: AppHostAdapter = {
   tools({ c }): Record<string, AnyTool> {
     const installs = {
       app_check_plugin_installs: tool({
+        title: "Check plugin installs",
         readOnly: true,
         description:
           "User interface only: check for duplicate plugin installs and use of the old data folder.",
@@ -88,6 +90,7 @@ export const codexHost: AppHostAdapter = {
       // The composer calls this. The stdio proxy and `register` list it
       // with the mention extension metadata.
       [mentionSearchToolName]: tool({
+        title: mentionSearchToolConfig.title,
         readOnly: true,
         description:
           "Search for the configured Claude provider in the composer mention picker.",

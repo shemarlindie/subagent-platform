@@ -21,6 +21,7 @@ export function settingsTransferTools({
 }: ToolContext) {
   return {
     app_export_settings: tool({
+      title: "Export settings",
       readOnly: true,
       description:
         "User interface only: export saved defaults as versioned JSON without approved projects.",
@@ -29,6 +30,7 @@ export function settingsTransferTools({
       run: () => exportSettings(settings, owner, host),
     }),
     app_import_settings: tool({
+      title: "Import settings",
       description:
         "User interface only: import saved defaults with user authority. Skip unknown keys, invalid values and an unavailable default provider. Return the skipped keys.",
       schema: settingsTransferInputSchema,
@@ -36,6 +38,7 @@ export function settingsTransferTools({
       run: (a) => importSettings(settings, owner, a, host),
     }),
     app_save_settings_file: tool({
+      title: "Save settings file",
       description:
         "User interface only: save the user's defaults as a new JSON file in the home folder on the service computer and return its path.",
       schema: z.strictObject({}),

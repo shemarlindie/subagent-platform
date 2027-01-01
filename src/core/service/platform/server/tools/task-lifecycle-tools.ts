@@ -23,6 +23,7 @@ const archivedOnly = z
 export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
   return {
     rename_task: tool({
+      title: "Rename task",
       description:
         "Change a task's display title when the user asks. Its branch and folder keep their names.",
       schema: taskId.extend({ title: z.string().trim().min(1).max(200) }),
@@ -33,6 +34,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
       },
     }),
     set_task_pins: tool({
+      title: "Change pinned tasks",
       description:
         "Pin, move or unpin tasks in the user's task list. Put all the changes in one call, which applies them in turn. First read each pin_position from list_tasks with mode compact, pinned true and conversation_id null, since the user and other chats change the same list. Send only the tasks the user asked to move. The others shift to make room. Archived tasks can't be pinned and come back in skipped.",
       schema: z.strictObject({
@@ -58,6 +60,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
       run: (a) => c.pins.setPins(owner, a.pins),
     }),
     set_tasks_read: tool({
+      title: "Change read status",
       description:
         "Mark tasks read or unread for the user, only when they ask. Reading a task yourself doesn't mark it read. Deleted tasks come back in skipped.",
       schema: z.strictObject({
@@ -111,6 +114,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
       },
     }),
     set_task_speed: tool({
+      title: "Change task speed",
       description:
         "Set the speed a task uses from its next turn, only when the user asks. Use standard or the ID of one of the model's speeds from list_workers. Faster speeds cost more.",
       schema: taskId.extend({ speed: speedSchema }),
@@ -121,6 +125,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
       },
     }),
     set_tasks_archived: tool({
+      title: "Change archive status",
       description:
         "Archive or restore tasks. If the user means one task and several match, ask which. Archiving skips tasks with pending work. Set stop only when the user asks to stop that work. Otherwise, say why any tasks were skipped and end by asking whether to stop and archive them. Tell the user which messages a stop removed. restore_queued_messages puts them back. sessions covers only the worker's own session. A task listed there as failed was still archived or restored, and a call with only its ID retries the session. Later cleanup can remove worktrees without uncommitted changes. Branches stay.",
       schema: z.strictObject({
@@ -131,6 +136,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
       run: (a) => c.archives.set(owner, a.task_ids, a.archived, a.stop),
     }),
     delete_tasks: tool({
+      title: "Delete tasks",
       destructive: true,
       description:
         "Permanently delete tasks, only when the user asks to delete them. To archive or clean up, use set_tasks_archived. Name the tasks in your reply, then call this. The host asks the user to confirm. If it can't, point them to Delete task in the panel. Set delete_agent_task only if the user also asks to delete the workers' own sessions.",
@@ -149,6 +155,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
 export function taskDeletionTools(c: Control, owner: string) {
   return {
     app_preview_task_deletion: tool({
+      title: "Preview task deletion",
       readOnly: true,
       description:
         "User interface only: preview deletion by task_ids, repository or missing folder paths. Show the user the affected tasks, worktrees, branches and optional provider sessions, including any session trees. Pass the returned confirmation to the matching removal tool.",
@@ -175,6 +182,7 @@ export function taskDeletionTools(c: Control, owner: string) {
         ),
     }),
     app_delete_tasks: tool({
+      title: "Delete tasks from panel",
       destructive: true,
       description:
         "User interface only: delete the reviewed resources. Pass the confirmation from app_preview_task_deletion with the same task IDs, delete_agent_task and archived_only choices. It first stops the tasks' turns and discards their waiting messages. Refresh the preview if resources change. This can't be undone.",

@@ -92,6 +92,7 @@ export function agentUsageTools({ c, owner }: ToolContext) {
 
   return {
     get_usage: tool({
+      title: "Check usage",
       readOnly: true,
       conversation: "chat",
       description:
