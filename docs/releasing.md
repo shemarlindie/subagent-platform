@@ -48,8 +48,7 @@ The workflow re-runs the check before merging.
 
 ### Publish a prerelease
 
-Use a prerelease to test the published package or share it with testers.
-Otherwise, use a local build.
+A prerelease publishes a version for testing without updating regular users.
 
 Pass a version with a suffix, such as `1.2.0-rc.1`, to `release:prepare`. It
 pushes the release branch without a pull request. Run the command it prints to
