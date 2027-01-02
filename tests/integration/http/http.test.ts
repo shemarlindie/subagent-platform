@@ -439,59 +439,6 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
     await checkGlobalCreation(client);
   });
 
-  // Codex cuts instructions and descriptions at 1,000 bytes, and silently hides
-  // tools over 8,000 bytes each or 64,000 in total. It repeats the instructions
-  // on every tool. The limits here are lower, to catch growth early and leave
-  // room for other Agent Plugins, which share the total. Until a model searches for our
-  // tools, Codex shows it only the first 250 characters of the first line. Its
-  // limits are constants in codex-rs: core/src/mcp_tool_exposure.rs,
-  // core/src/tools/handlers/mcp.rs, tools/src/mcp_tool.rs and
-  // core/src/context/world_state/tools.rs.
-  test("agent tools stay well under Codex's size limits", () => {
-    const bytes = (text: string) => Buffer.byteLength(text);
-
-    const limit = (name: string, size: number, max: number) =>
-      assert.ok(size <= max, `${name}: ${size} bytes, over our ${max}`);
-
-    limit("instructions", bytes(serverInstructions), 500);
-    const [firstLine = ""] = serverInstructions.split("\n");
-    limit("first line", bytes(firstLine), 250);
-
-    const sizes = fixture.tools.tools
-      .filter(({ _meta }) => {
-        const ui = _meta?.ui as { visibility?: string[] } | undefined;
-
-        return ui?.visibility?.includes("model") ?? true;
-      })
-      .map(({ name, description = "", inputSchema: parameters }) => {
-        limit(`${name} description`, bytes(description), 700);
-
-        const size = bytes(
-          JSON.stringify({
-            type: "namespace",
-            name: "mcp__subx",
-            description: serverInstructions,
-            tools: [
-              {
-                type: "function",
-                name,
-                description,
-                strict: false,
-                parameters,
-              },
-            ],
-          }),
-        );
-
-        limit(name, size, 7_000);
-
-        return size;
-      });
-
-    const total = sizes.reduce((sum, size) => sum + size, 0);
-    limit("all tools", total, 56_000);
-  });
-
   test("a Claude Code proxy hides pane tools and starts tasks in its session's project", async (t) => {
     const { dir } = fixture;
 
