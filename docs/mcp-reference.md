@@ -255,4 +255,5 @@ Keep the instructions and descriptions short. Codex repeats the instructions on
 every tool, cuts them and each description at 1,000 bytes, and hides tools
 without an error when one is over 8,000 bytes or plugin tools total more than
 64,000. These limits cover plugins in the Agent Plugins format, like ours, and
-those plugins share the total, so leave room. A test holds ours to lower limits.
+those plugins share the total, so leave room. The
+[HTTP test](../tests/integration/http/http.test.ts) holds ours to lower limits.
