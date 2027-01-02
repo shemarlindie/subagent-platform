@@ -11,21 +11,13 @@ import { Frame } from "./frame.tsx";
 
 type HeadingProps = {
   title: RenderChildren;
-  /** Shown beside a text title. */
-  titleInfo?: RenderChildren;
   subtitle?: string | undefined;
   back?: PressProps;
   actions?: RenderChildren;
 };
 
 /** Let full button labels wrap onto another line when they compete with the title. */
-export const Heading = ({
-  title,
-  titleInfo,
-  subtitle,
-  back,
-  actions,
-}: HeadingProps) => {
+export const Heading = ({ title, subtitle, back, actions }: HeadingProps) => {
   const { connection } = view().state;
   const wrap = !drawsButtonCards();
 
@@ -49,12 +41,9 @@ export const Heading = ({
         paddingRight={actions ? "xs" : 0}
       >
         {typeof title === "string" ? (
-          <Box alignItems="center" columnGap="xs">
-            <Text size="heading" weight="semibold" wrap="truncate-end">
-              {title}
-            </Text>
-            {titleInfo}
-          </Box>
+          <Text size="heading" weight="semibold" wrap="truncate-end">
+            {title}
+          </Text>
         ) : (
           title
         )}
@@ -73,7 +62,7 @@ export const Heading = ({
   );
 };
 
-type PageProps = Pick<HeadingProps, "titleInfo" | "subtitle" | "actions"> & {
+type PageProps = Pick<HeadingProps, "subtitle" | "actions"> & {
   title: string;
   backLabel: string;
   backDisabled?: boolean;

@@ -104,8 +104,6 @@ const ICON_NAMES = [
   "paperclip",
   "message",
   "sliders",
-  "sparkles",
-  "sparkles-off",
   "diff",
   // The task list resizer draws its own narrower grip inline.
   "grip-vertical",

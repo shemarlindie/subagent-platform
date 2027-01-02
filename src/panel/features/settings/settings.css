@@ -123,27 +123,9 @@
 .settings-group-switch > .view-option {
   flex: 1;
 }
-.settings-section-tab-heading,
-.setting-heading {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
 .settings-section-tab-heading {
   margin: 0 0 12px;
-}
-.settings-section-tab-heading > h2 {
-  margin: 0;
   font-size: 16px;
-}
-/* Enlarge the icon's click target without changing the row layout. */
-.text-button.agent-editable {
-  display: inline-flex;
-  padding: 5px;
-  margin: -5px;
-}
-.text-button.agent-editable[data-enabled] {
-  color: var(--accent);
 }
 .settings-section-tabs[data-orientation="horizontal"] {
   grid-template-columns: minmax(0, 1fr);

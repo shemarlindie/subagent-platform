@@ -1,4 +1,3 @@
-import { ADDITIONAL_TOOLS } from "../../../../../panel/features/settings/agent-editable.ts";
 import {
   editCount,
   editedSections,
@@ -27,7 +26,7 @@ function paneSections(sections: SettingSection[]) {
       if (row.kind === "models") return [row];
       // Automatic chat project registration is a Codex setting.
       if (row.path === "projects.auto_register_chat") return [];
-      if (row.path !== ADDITIONAL_TOOLS) return [row];
+      if (row.path !== "chat.additional_tools") return [row];
 
       // Each chat loads its own tools, so the note on restarting changes.
       return [
@@ -42,8 +41,6 @@ const SAVED = "page:saved";
 /** Whether a save found errors, which then show beside their fields. */
 const CHECKED = "page:checked";
 export const DISCARDING = "page:discarding";
-/** The open settings page. */
-export const OPEN = "page:settings:open";
 
 /** The open document, and its form as edited and as last saved. */
 function formValues({

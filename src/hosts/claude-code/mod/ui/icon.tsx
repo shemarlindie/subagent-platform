@@ -41,8 +41,6 @@ import quietConstellation from "../../../../../assets/icons/quiet-constellation.
 import refresh from "../../../../../assets/icons/refresh.svg";
 import search from "../../../../../assets/icons/search.svg";
 import sliders from "../../../../../assets/icons/sliders.svg";
-import sparklesOff from "../../../../../assets/icons/sparkles-off.svg";
-import sparkles from "../../../../../assets/icons/sparkles.svg";
 import terminal from "../../../../../assets/icons/terminal.svg";
 import wrench from "../../../../../assets/icons/wrench.svg";
 import { Box, Svg, Text } from "./elements.ts";
@@ -110,8 +108,6 @@ const ICONS = {
   preview: { text: "⤢", file: eye },
   image: { text: "▣", file: image },
   sliders: { text: "≡", file: sliders },
-  sparkles: { text: "✦", file: sparkles },
-  "sparkles-off": { text: "✧", file: sparklesOff },
   brain: { text: "∴", file: brain },
   wrench: { text: "⚒", file: wrench },
   "flag-checkered": { text: "✓", file: flagCheckered },

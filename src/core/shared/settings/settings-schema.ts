@@ -36,8 +36,6 @@ const settingHelp = {
     "New tasks using this profile follow these instructions.",
 };
 
-export const additionalToolsTitle = "Additional chat tools";
-
 /** The longest custom instructions a worker profile can carry. */
 export const profileInstructionsMaxLength = 4000;
 
@@ -228,7 +226,7 @@ export const sharedSettingsSchema = once(() =>
       .strictObject({
         additional_tools: settingSwitch(
           true,
-          additionalToolsTitle,
+          "Additional chat tools",
           "Let agents also rename, pin, and delete tasks, edit queues, check usage, and change speeds, cost limits, and settings. Turn this off to load fewer tools.",
           ["agent", "mcp", "context", "tokens"],
         ),

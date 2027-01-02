@@ -1,6 +1,5 @@
 import type { RenderChildren } from "claude-code";
 
-import { agentEditableSection } from "../../../../../panel/features/settings/agent-editable.ts";
 import {
   RUNTIME_KEYWORDS,
   RUNTIME_TITLE,
@@ -35,13 +34,11 @@ import { NavRow } from "../../ui/nav-row.tsx";
 import { view } from "../../ui/view.ts";
 import { FolderTrustPage } from "../projects/folder-trust-page.tsx";
 import { About } from "./about.tsx";
-import { AgentEditableInfo } from "./agent-editable-info.tsx";
 import { DiscardPrompt } from "./discard-prompt.tsx";
 import { ProjectApprovals } from "./project-approvals.tsx";
 import { Runtime } from "./runtime.tsx";
 import {
   DISCARDING,
-  OPEN,
   settingsForm,
   type SettingsForm,
 } from "./settings-form.ts";
@@ -49,6 +46,7 @@ import { SettingsSectionView } from "./settings-section.tsx";
 import { Transfer } from "./transfer.tsx";
 
 const QUERY = "page:query";
+const OPEN = "page:settings:open";
 const APPEARANCE = "appearance";
 
 /** One page of settings, as the list and search show it. */
@@ -330,16 +328,9 @@ export function SettingsPage() {
     );
   }
 
-  const marked = entry.sections.find(agentEditableSection);
-
   return (
     <Page
       title={entry.title}
-      titleInfo={
-        marked && (
-          <AgentEditableInfo id="agent-editable" section={marked} form={form} />
-        )
-      }
       subtitle="Settings"
       backLabel="Settings"
       backDisabled={state.busy}

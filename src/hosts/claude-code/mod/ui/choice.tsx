@@ -7,8 +7,6 @@ type ChoiceProps = {
   /** Desktop uses the key as the menu's accessible name. */
   name?: string;
   label: string;
-  /** Shown beside the label. */
-  info?: RenderChildren;
   help?: RenderChildren;
   value: string;
   /** Disabled options stay out of the menu unless one is chosen. */
@@ -19,14 +17,13 @@ type ChoiceProps = {
 export function Choice({
   name,
   label,
-  info,
   help,
   value,
   options,
   onSelect,
 }: ChoiceProps) {
   return (
-    <Labeled label={label} info={info} help={help}>
+    <Labeled label={label} help={help}>
       <Select
         key={name ?? label}
         value={value}
