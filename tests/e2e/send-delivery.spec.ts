@@ -69,7 +69,7 @@ firstReplyTest(
     const call = consoleTools(page, inProcessService.origin);
 
     await expect
-      .poll(() => call("list_tasks", {}))
+      .poll(() => call("list_tasks", { scope: "all" }))
       .toMatchObject([{ status: "completed" }]);
 
     await expect(history).not.toContainText("Fixture session turn: 1.");

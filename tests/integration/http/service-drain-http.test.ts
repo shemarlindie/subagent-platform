@@ -69,7 +69,7 @@ test("drain requires a hook and administrator token, then closes connections", a
   assert.equal(status.status, 200);
   assert.equal(status.body.status, "draining");
 
-  const call = await post("/api/tools/list_tasks", {}, bearer);
+  const call = await post("/api/tools/list_tasks", { scope: "all" }, bearer);
   assert.equal(call.status, 200);
   assert.equal(call.headers.get("connection"), "close");
 });
@@ -82,7 +82,7 @@ test("a stopping service reports it and refuses calls", async (t) => {
   assert.equal(status.status, 503);
   assert.equal(status.body.status, "stopping");
 
-  const call = await post("/api/tools/list_tasks", {}, bearer);
+  const call = await post("/api/tools/list_tasks", { scope: "all" }, bearer);
   assert.equal(call.status, 503);
   assert.deepEqual(await call.json(), { error: "The service is stopping" });
 });

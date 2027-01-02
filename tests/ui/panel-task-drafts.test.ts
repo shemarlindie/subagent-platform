@@ -92,7 +92,7 @@ test("a recovered revision applies to its own project and resets on a switch", a
         task: { workspace_strategy: "worktree" },
       });
 
-      transport.handlers.get_panel_context = () =>
+      transport.handlers.app_get_panel_context = () =>
         Promise.reject(new Error("Offline"));
     },
     { view: "delegate", start: false },
@@ -105,7 +105,7 @@ test("a recovered revision applies to its own project and resets on a switch", a
   expect(controller.dialogs.draft("delegate")?.description).toBe("");
   await enterTask(user, "Persistent task");
 
-  transport.handlers.get_panel_context = () => ({
+  transport.handlers.app_get_panel_context = () => ({
     panel_scope: {
       conversation_id: null,
       repository: "/repo/a",
@@ -215,7 +215,7 @@ test("Advanced task keeps edits across late settings and Git updates", async (t)
   const { controller, transport, user } = await setup(t, (transport) => {
     transport.handlers.get_settings = () => settings.promise;
 
-    transport.handlers.get_panel_context = () => ({
+    transport.handlers.app_get_panel_context = () => ({
       panel_scope: {
         conversation_id: "chat",
         repository: "/repo/b",

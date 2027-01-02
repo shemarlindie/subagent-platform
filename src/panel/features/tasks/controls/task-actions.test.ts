@@ -326,7 +326,7 @@ test("Clear's Undo and Redo cover only the messages the service changed", async 
       "remove_queued_messages",
       { task_id: all.id, message_ids: ["a", "b", "c", "d"] },
     ],
-    ["restore_queued_messages", { task_id: all.id, messages: removed }],
+    ["remove_queued_messages", { task_id: all.id, restore: removed }],
     ["remove_queued_messages", { task_id: all.id, message_ids: ["c", "d"] }],
   ]);
 });

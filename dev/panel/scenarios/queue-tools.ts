@@ -17,12 +17,11 @@ import { composerMode } from "../../../src/panel/features/tasks/chat/chat-model.
 /** Queue tools the browser fixtures answer by changing the task in memory. */
 export const PREVIEW_QUEUE_TOOLS = [
   "app_send_message",
-  "resolve_steer_delivery",
+  "app_resolve_steer_delivery",
   "steer_queued_message",
   "edit_queued_message",
   "move_queued_message",
   "remove_queued_messages",
-  "restore_queued_messages",
 ];
 
 /** Removed messages by ID, standing in for the rows the service keeps. */
@@ -46,7 +45,7 @@ function removeQueued(task: Task, args: Record<string, unknown>) {
 function restoreQueued(task: Task, args: Record<string, unknown>) {
   const restoring = restorableMessages(
     removed,
-    args.messages as QueuePlacement[],
+    args.restore as QueuePlacement[],
   );
 
   checkWaitingLimit(task, restoring.length);
@@ -76,13 +75,18 @@ export function previewQueueTool(
 ) {
   if (!task) throw new Error("Task not found");
   if (name === "app_send_message") return previewSend(task, args);
-  if (name === "restore_queued_messages") return restoreQueued(task, args);
-  if (name === "remove_queued_messages") return removeQueued(task, args);
+
+  if (name === "remove_queued_messages") {
+    return args.restore ? restoreQueued(task, args) : removeQueued(task, args);
+  }
 
   const message = task.queue.find((m) => m.id === args.message_id);
   if (!message) throw new Error("That message is no longer queued.");
 
-  if (name === "resolve_steer_delivery" && message.submission === "uncertain") {
+  if (
+    name === "app_resolve_steer_delivery" &&
+    message.submission === "uncertain"
+  ) {
     if (args.resend) delete message.submission;
     else task.queue = task.queue.filter((m) => m.id !== message.id);
 

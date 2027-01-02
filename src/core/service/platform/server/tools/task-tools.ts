@@ -29,7 +29,12 @@ import {
   ProjectTargetError,
   RepositoryNotApproved,
 } from "../../../features/workspaces/workspace.ts";
-import { taskId, tool, type ToolContext } from "./definition.ts";
+import {
+  taskId,
+  tool,
+  type ToolContext,
+  type ToolRequest,
+} from "./definition.ts";
 import { listTasksTool } from "./task-list-tool.ts";
 
 /** Only a host that supplies the session project can default the repository. */
@@ -43,6 +48,7 @@ const startInput = (session?: true) =>
               "Omit to use and approve the session project. Pass an absolute path for a subfolder, a linked worktree or another project root. A path never grants access.",
             )
         : startSchema.shape.repository,
+      // Null, unlike a missing ID, leaves out the chat the call came from.
       conversation_id: startSchema.shape.conversation_id.nullable(),
       provider: startSchema.shape.provider.optional(),
       worker_profile: startSchema.shape.worker_profile.unwrap().optional(),
@@ -60,10 +66,12 @@ type StartInput = z.infer<ReturnType<typeof startInput>>;
 async function startTaskFromTool(
   { c, owner, host }: ToolContext,
   authority: InputAuthority,
-  directory: string | undefined,
+  { conversation, directory }: ToolRequest,
   input: StartInput,
   interaction?: true | ManualAnswer,
 ) {
+  const { conversation_id = conversation } = input;
+
   const session = host.sessionProject
     ? await sessionProject(c, directory, input.repository)
     : undefined;
@@ -79,13 +87,12 @@ async function startTaskFromTool(
     await autoRegisterChatProject(c, owner, directory, input.repository);
   }
 
-  // Null opts out of host correlation. Stored tasks use an optional string.
   const start = c.start(
     owner,
     {
       ...input,
       repository: session?.repository ?? input.repository,
-      conversation_id: input.conversation_id ?? undefined,
+      conversation_id: conversation_id ?? undefined,
     },
     host,
     authority,
@@ -97,7 +104,7 @@ async function startTaskFromTool(
   return start.catch((error: unknown) => {
     if (!(error instanceof RepositoryNotApproved)) throw error;
 
-    const chat = input.conversation_id === null ? undefined : directory;
+    const chat = conversation_id === null ? undefined : directory;
 
     return chatProjectAccess(c, chat, error.repository);
   });
@@ -112,14 +119,13 @@ export function agentTaskTools(context: ToolContext) {
       title: "Start task",
       openWorld: true,
       panel: true,
-      conversation: "chat",
       description:
         "Start a background task from the user's full request in description. You won't hear when it finishes unless you call wait_for_tasks before ending your turn. Follow pending_response. For project_access, no task exists yet, so retry once after approval. Use attachments for material the worker wouldn't find on its own.",
-      schema: startInput(host.sessionProject).extend({
-        attachments: attachmentsSchema,
-      }),
-      run: async (a, { directory }) => {
-        const start = await startTaskFromTool(context, authority, directory, a);
+      schema: startInput(host.sessionProject)
+        .omit({ conversation_id: true })
+        .extend({ attachments: attachmentsSchema }),
+      run: async (a, request) => {
+        const start = await startTaskFromTool(context, authority, request, a);
 
         if ("review_project" in start) {
           return projectManager(c).requests.open({
@@ -168,25 +174,23 @@ export function agentTaskTools(context: ToolContext) {
     wait_for_tasks: tool({
       title: "Wait for tasks",
       readOnly: true,
-      conversation: "chat",
       description:
         "Wait for this chat's tasks while delegated work runs. Returns when one finishes, fails, stops, needs an answer or permission, or waits for a rate limit. changed says which tasks and why. Read replies with list_messages and follow any next_step, then call again with marker until running is 0. An empty changed only means nothing has happened yet. If the call moves to the background, don't poll. End your turn when you have nothing else to do, and the result wakes you.",
       schema: z.strictObject({
-        conversation_id: z.string().optional(),
         marker: z
           .string()
           .regex(markerPattern)
           .optional()
           .describe("From the last result, so each change is reported once."),
       }),
-      run: ({ conversation_id, marker }, { signal }) => {
-        if (!conversation_id) {
+      run: ({ marker }, { conversation, signal }) => {
+        if (!conversation) {
           throw new Error(
             "This chat's ID is unknown, so its tasks can't be followed. Use list_messages with wait_seconds.",
           );
         }
 
-        return waitForTasks(c, owner, conversation_id, marker, signal);
+        return waitForTasks(c, owner, conversation, marker, signal);
       },
     }),
     interrupt_task: tool({
@@ -215,13 +219,12 @@ export function taskTools(context: ToolContext) {
     app_start_task: tool({
       title: "Start task from panel",
       openWorld: true,
-      conversation: "chat",
       description:
         "User interface only: create a task with the user-selected native permission mode.",
       schema: startInput(host.sessionProject).extend({
         project_answer: manualAnswer.optional(),
       }),
-      run: async ({ project_answer, ...input }, { directory }) => {
+      run: async ({ project_answer, ...input }, request) => {
         if (project_answer?.action === "cancel") {
           c.manualStarts.cancel(owner, project_answer.request_id);
 
@@ -231,7 +234,7 @@ export function taskTools(context: ToolContext) {
         const task = await startTaskFromTool(
           context,
           "user",
-          directory,
+          request,
           input,
           project_answer ?? true,
         );

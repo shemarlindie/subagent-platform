@@ -14,7 +14,7 @@ test("only a whole-task handoff includes the latest reply when the selected repl
   const selected = handoffMessage(item, { id: 'older-"reply' });
   expect(selected).toContain(JSON.stringify('older-"reply'));
   expect(selected).toContain(item.branch);
-  expect(selected).toContain("get_message");
+  expect(selected).toContain("list_messages");
   expect(selected).not.toContain(item.reply.text);
 
   const whole = handoffMessage(item);

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { expect, onTestFinished, test, vi } from "vitest";
 
@@ -21,6 +24,7 @@ import type {
   TaskSummary,
 } from "../../../shared/tasks/task-list.ts";
 import type { TaskPreviews } from "../../../shared/tasks/task-previews.ts";
+import { now } from "../../../shared/time.ts";
 import type {
   PlanUsageReader,
   Provider,
@@ -36,12 +40,17 @@ import { captureTiming } from "../../features/tasks/runtime/timing-test-harness.
 import { sendRef } from "../../features/tasks/runtime/timing.ts";
 import { withLogContext } from "../logging/logger.ts";
 import { callTool, definitions } from "./tools.ts";
+import type { ToolRequest } from "./tools/definition.ts";
 
 async function setup(provider: Provider = fixtureProvider()) {
   const { c, store, repo } = await setupControl(provider);
 
-  const parent = <T>(name: string, args: Record<string, unknown>) =>
-    callTool(c, "alice", name, args, testHost, "parent") as Promise<T>;
+  const parent = <T>(
+    name: string,
+    args: Record<string, unknown>,
+    request?: ToolRequest,
+  ) =>
+    callTool(c, "alice", name, args, testHost, "parent", request) as Promise<T>;
 
   const user = <T>(name: string, args: Record<string, unknown>) =>
     callTool(c, "alice", name, args, testHost, "user") as Promise<T>;
@@ -194,7 +203,7 @@ test("a parent reads replies by long poll and sends follow-ups as messages", asy
   const listed = async (args: Record<string, unknown> = {}) =>
     (
       await parent<TaskSummary[]>("list_tasks", {
-        conversation_id: null,
+        scope: "all",
         ...args,
       })
     ).find((task) => task.id === t.id);
@@ -299,7 +308,7 @@ test("a parent reads the worker's wrap-up on its reply and in the task list", as
   assert.deepEqual(reply?.wrap_up, wrapUp);
 
   const [summary] = await parent<TaskSummary[]>("list_tasks", {
-    conversation_id: null,
+    scope: "all",
   });
 
   assert.deepEqual(
@@ -313,30 +322,86 @@ test("a parent reads the worker's wrap-up on its reply and in the task list", as
 
   const { tasks } = await parent<{ tasks: { blocked?: boolean }[] }>(
     "list_tasks",
-    { conversation_id: null, mode: "compact" },
+    { scope: "all", mode: "compact" },
   );
 
   assert.equal(tasks[0]?.blocked, true);
 });
 
-test("list_tasks counts the tasks in its scope by status and by archive state", async () => {
-  const { parent, user, save } = await setup();
-
-  const chat = { conversation_id: "chat" };
-  const scope = { ...chat, archived: "include" };
+test("list_tasks and get_usage cover this chat or its project in every chat", async () => {
+  const { parent, user, save, repo } = await setup();
+  const chat = { conversation_id: "chat", repository: repo };
 
   save("done", chat);
   save("old", chat);
   save("failed", { ...chat, status: "failed" });
-  save("elsewhere", { conversation_id: "other" });
+  const ran = { conversation_id: "other", run_started_at: now() };
+  save("worktree", { ...ran, project: repo });
+  save("elsewhere", { ...ran, project: "/other" });
   save("private", { ...chat, owner: "bob" });
   await user("set_tasks_archived", { task_ids: ["old"], archived: true });
 
-  assert.deepEqual(await parent("list_tasks", { mode: "counts", ...scope }), {
-    scope: { ...scope, repository: null },
+  const host = {
+    conversation: "chat",
+    directory: pathToFileURL(join(repo, "src")).href,
+  };
+
+  await mkdir(join(repo, "src"), { recursive: true });
+
+  const count = (args: Record<string, unknown>, request: ToolRequest = host) =>
+    parent<{ total: number }>(
+      "list_tasks",
+      { mode: "counts", archived: "include", ...args },
+      request,
+    );
+
+  assert.deepEqual(await count({}), {
+    filters: { scope: "chat", archived: "include", project: undefined },
     total: 3,
     by_status: { completed: 2, failed: 1 },
     by_archive: { unarchived: 2, archived: 1 },
+  });
+
+  // Agents often pass the folder they work in, which can be a worktree.
+  const worktree = join(repo, "worktree");
+  execFileSync("git", ["-C", repo, "worktree", "add", "--detach", worktree]);
+
+  expect(
+    await count({ scope: "project", project: worktree }, {}),
+  ).toMatchObject({ filters: { project: repo }, total: 4 });
+
+  // The returned filters name the project, and still fit the cursor.
+  const page = (args: Record<string, unknown>) =>
+    parent<{ filters: object; tasks: unknown[]; next_cursor?: string }>(
+      "list_tasks",
+      { mode: "compact", limit: 2, ...args },
+      host,
+    );
+
+  const first = await page({ scope: "project" });
+  expect(first.filters).toMatchObject({ project: repo });
+
+  expect(
+    await page({ ...first.filters, cursor: first.next_cursor }),
+  ).toMatchObject({ tasks: [{}] });
+
+  // An empty list would look like there are no tasks.
+  await expect(count({}, {})).rejects.toThrow("ID is unknown");
+
+  await expect(count({ scope: "project" }, {})).rejects.toThrow(
+    "project is unknown",
+  );
+
+  const usage = (args: Record<string, unknown>) =>
+    parent("get_usage", { mode: "history", ...args }, host);
+
+  expect(await usage({ scope: "project" })).toMatchObject({
+    totals: { turns: 1 },
+  });
+
+  // A named task needs no scope, even from another chat.
+  expect(await usage({ task_id: "elsewhere" })).toMatchObject({
+    totals: { turns: 1 },
   });
 });
 
@@ -355,7 +420,7 @@ test("marking listed tasks read leaves later replies and other owners' tasks alo
   const unread = async () => {
     const { tasks } = await parent<{ tasks: Record<string, unknown>[] }>(
       "list_tasks",
-      { conversation_id: null, mode: "compact", unread: true },
+      { scope: "all", mode: "compact", unread: true },
     );
 
     return tasks.map(({ id, last_activity }) => [id, last_activity]);
@@ -424,7 +489,7 @@ test("list_tasks pages through the tasks its filters match and refuses a cursor 
       tasks: { id: string }[];
       next_cursor?: string;
     }>("list_tasks", {
-      conversation_id: null,
+      scope: "project",
       project: "/repo",
       search: "LOGIN",
       updated_since: "2026-01-01T16:00:00-08:00",
@@ -581,9 +646,9 @@ test("undo restores removed queued messages with their identity, and never start
     });
 
   const restore = (messages: QueuePlacement[]) =>
-    parent<QueueRestore>("restore_queued_messages", {
+    parent<QueueRestore>("remove_queued_messages", {
       task_id: t.id,
-      messages,
+      restore: messages,
     });
 
   await remove(first);
@@ -758,6 +823,7 @@ test("get_usage splits days by time zone and counts missing figures", async () =
   end(0, 0);
 
   const { groups } = await parent<{ groups: unknown }>("get_usage", {
+    scope: "all",
     mode: "history",
     group_by: "day",
     time_zone: "America/New_York",
@@ -977,13 +1043,16 @@ test("an update wait returns the panel view as of its revision, except for draft
     user<Update>("app_wait_for_updates", args);
 
   try {
-    const t = await parent<Task>("start_task", {
-      provider: "fixture",
-      description: "Write",
-      workspace_strategy: "worktree",
-      repository: repo,
-      conversation_id: "chat",
-    });
+    const t = await parent<Task>(
+      "start_task",
+      {
+        provider: "fixture",
+        description: "Write",
+        workspace_strategy: "worktree",
+        repository: repo,
+      },
+      { conversation: "chat" },
+    );
 
     await until(() => c.drafts.get(t.id)?.text === "Half ");
 

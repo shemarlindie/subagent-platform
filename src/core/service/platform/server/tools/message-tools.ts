@@ -65,6 +65,19 @@ async function sendMessage(
   };
 }
 
+/** One message or outcome, which the parent has then picked up. */
+function readMessage({ c, owner }: ToolContext, taskId: string, id: string) {
+  const { messages } = readMessages(c.store, c.visuals, owner, taskId, 0, id);
+  const [message] = messages;
+  if (!message) throw new Error("Message not found");
+
+  if (message.kind === "reply") {
+    c.pendingUpdates.clear(owner, [message.event_id]);
+  }
+
+  return { messages };
+}
+
 /** The agent's tools for a task's conversation. */
 export function agentMessageTools(context: ToolContext) {
   const { c, owner, authority } = context;
@@ -81,15 +94,22 @@ export function agentMessageTools(context: ToolContext) {
       title: "Read messages",
       readOnly: true,
       description:
-        "Read a task's conversation. Pass next_cursor back as after. wait_seconds waits for a message, the end of the turn, or a request for input. draft is the message being written. kind outcome is a failed or stopped turn without a reply. unrecorded_commands means command edits may be missing. Read the final reply before reporting success. If a reply asks something in wrap_up and you sent the turn's message, answer with send_message unless the decision is the user's.",
+        "Read a task's conversation, or one message with message_id. Pass next_cursor back as after. wait_seconds waits for a message, the end of the turn, or a request for input. draft is the message being written. kind outcome is a failed or stopped turn without a reply. unrecorded_commands means command edits may be missing. Read the final reply before reporting success. If a reply asks something in wrap_up and you sent the turn's message, answer with send_message unless the decision is the user's.",
       schema: taskCursor.extend({
         wait_seconds: z
           .number()
           .min(0)
           .max(MAX_MESSAGE_WAIT_SECONDS)
           .default(0),
+        message_id: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Read only this message or outcome, whatever the cursor."),
       }),
       run: async (a, { signal }) => {
+        if (a.message_id) return readMessage(context, a.task_id, a.message_id);
+
         const result = await pollMessages(
           c,
           owner,
@@ -108,31 +128,6 @@ export function agentMessageTools(context: ToolContext) {
         );
 
         return result;
-      },
-    }),
-    get_message: tool({
-      title: "Read one message",
-      readOnly: true,
-      description:
-        "Read one message or turn outcome by task and message ID, including its file summary if available, independent of the polling cursor.",
-      schema: taskId.extend({ message_id: z.string().min(1) }),
-      run: (a) => {
-        const [message] = readMessages(
-          c.store,
-          c.visuals,
-          owner,
-          a.task_id,
-          0,
-          a.message_id,
-        ).messages;
-
-        if (!message) throw new Error("Message not found");
-
-        if (message.kind === "reply") {
-          c.pendingUpdates.clear(owner, [message.event_id]);
-        }
-
-        return { message };
       },
     }),
   };

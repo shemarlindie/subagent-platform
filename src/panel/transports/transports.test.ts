@@ -229,7 +229,7 @@ test("the console replaces only closed streams and stops on disposal", async () 
   const send = transport.tool("send_message");
 
   await assert.rejects(
-    transport.tool("get_panel_context"),
+    transport.tool("app_get_panel_context"),
     /Connect the console/,
   );
 

@@ -243,7 +243,7 @@ export function codexMeta(
 }
 
 /**
- * Fixture stand-in for the service's withConversation: Codex launches with
+ * Fixture stand-in for the service's withPanelHints: Codex launches with
  * empty arguments, and the service turns the thread metadata into these.
  */
 export function fixtureLaunchArgs(
@@ -318,7 +318,7 @@ const errorText = (error: unknown) =>
 // Keep mutations out of this list so the inspection toggle never delays writes.
 const fixtureReadTools = new Set([
   "browse_files",
-  "get_panel_context",
+  "app_get_panel_context",
   "get_settings",
   "app_get_settings",
   "app_get_about",

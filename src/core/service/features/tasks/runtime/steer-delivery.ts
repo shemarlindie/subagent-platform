@@ -1,11 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import type { Task } from "../../../../shared/tasks/model.ts";
+import { uncertainMessage } from "../../../../shared/tasks/queue-state.ts";
 import type { Store } from "../storage/store.ts";
-
-export function uncertainSteer(t: Task) {
-  return t.queue.find((m) => m.submission === "uncertain");
-}
 
 /** Only one native submission can cross the queue's head until receipt is proven. */
 export function submittingSteer(store: Store, t: Task, id: string) {
@@ -38,7 +35,7 @@ export function decideDelivery(
   id: string,
   resend: boolean,
 ) {
-  const held = uncertainSteer(t);
+  const held = uncertainMessage(t.queue);
 
   if (!held || held.id !== id) {
     throw new Error("This message is no longer awaiting a delivery decision.");

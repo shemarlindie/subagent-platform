@@ -10,6 +10,7 @@ import { panelTimingTool } from "./panel-timing-tool.ts";
 import { panelViewTools } from "./panel-view-tools.ts";
 import { pendingUpdateTools } from "./pending-update-tools.ts";
 import { projectTools } from "./project-tools.ts";
+import { queueTools } from "./queue-tools.ts";
 import { responseTool } from "./response.ts";
 import { runtimeTools } from "./runtime-tools.ts";
 import { settingsTools } from "./settings-tools.ts";
@@ -76,7 +77,8 @@ export function userTools(context: ToolContext) {
         c.reviews.setServers(owner, requests, servers),
     }),
     ...messageTools(context),
-    ...panelViewTools(c, owner, host.planUsageProvider),
+    ...queueTools(context),
+    ...panelViewTools(context),
     app_respond: tool({
       ...responseTool({ ...context, authority: "user" }),
       title: "Answer request from panel",

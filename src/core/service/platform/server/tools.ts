@@ -1,49 +1,13 @@
-import { acceptsHostDirectory } from "../../../shared/panel/panel-contract.ts";
 import type { ToolFailure } from "../../../shared/panel/tool-reply.ts";
 import type { InputAuthority, Task } from "../../../shared/tasks/model.ts";
 import { privateTaskFields } from "../../../shared/tasks/task-list.ts";
 import type { Control } from "../../features/tasks/runtime/control.ts";
-import type { HostAdapter, HostHints } from "../host/host-adapter.ts";
+import type { HostAdapter } from "../host/host-adapter.ts";
 import { taskPanelContext } from "../panel/panel-context.ts";
 import { observeTool } from "./tool-logging.ts";
 import { agentTools } from "./tools/agent-tools.ts";
-import type {
-  AnyTool,
-  ConversationHints,
-  ToolContext,
-  ToolRequest,
-} from "./tools/definition.ts";
+import type { AnyTool, ToolContext, ToolRequest } from "./tools/definition.ts";
 import { userTools } from "./tools/user-tools.ts";
-
-/** Optional host conversation correlation is a UI scope, never an access grant. */
-export function withConversation(
-  hints: ConversationHints | undefined,
-  args: Record<string, unknown>,
-  host: HostHints = {},
-) {
-  const session = host.conversation;
-
-  if (
-    hints === "panel" &&
-    host.directory !== undefined &&
-    acceptsHostDirectory(args, session)
-  ) {
-    args = { ...args, host_directory: host.directory };
-  }
-
-  // A selected task supplies its own scope; ambient chat hints cannot constrain it.
-  if (
-    !hints ||
-    args.conversation_id !== undefined ||
-    (hints === "panel" && args.task_id !== undefined)
-  ) {
-    return args;
-  }
-
-  return session?.trim() && session.length <= 256
-    ? { ...args, conversation_id: session }
-    : args;
-}
 
 /** The task tools for a host, including any tools it supplies. */
 export function definitions(

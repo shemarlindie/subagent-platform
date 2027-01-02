@@ -234,7 +234,7 @@ export class FakeTransport implements Transport {
     }
 
     const values: Record<string, unknown> = {
-      get_panel_context: { panel_scope: { conversation_id: null } },
+      app_get_panel_context: { panel_scope: { conversation_id: null } },
       list_projects: this.projects,
       list_workers: this.workers,
       app_list_tasks: { tasks: this.tasks },

@@ -19,6 +19,7 @@ import {
   panelContextInput,
   panelTaskList,
   resolvePanelContext,
+  withPanelHints,
 } from "../../panel/panel-context.ts";
 import { wslPaths } from "../../wsl/windows-host.ts";
 import {
@@ -47,36 +48,21 @@ function planUsageFor(c: Control, selected?: string) {
   return unavailable;
 }
 
-/** The agent's read of the panel's launch context. */
-export function agentPanelTools({ c, owner, host }: ToolContext) {
-  return {
-    get_panel_context: tool({
-      title: "Get panel defaults",
-      readOnly: true,
-      conversation: "panel",
-      description:
-        "Resolve panel defaults for repository, revision and conversation from explicit arguments, host_directory or this conversation's history. task_id selects an owned task. null conversation_id means all conversations. Never registers a project or starts work. For approval guidance, use get_current_project.",
-      schema: panelContextInput,
-      run: (a) => resolvePanelContext(c, owner, a, host.sessionProject),
-    }),
-  };
-}
-
 /**
- * App-only reads the panel refreshes from: its task list, and the update
- * wait, which can return it with projects, Chat, Activity and pending updates
- * as one view.
+ * App-only reads the panel opens and refreshes from: its launch context, its
+ * task list, and the update wait, which can return the list with projects,
+ * Chat, Activity and pending updates as one view.
  */
-export function panelViewTools(
-  c: Control,
-  owner: string,
-  planUsageProvider?: string,
-) {
+export function panelViewTools({ c, owner, host }: ToolContext) {
   const list = tool({
     title: "List tasks in panel",
     readOnly: true,
     description: `User interface only: list task summaries newest first. Filter by project for a group, repository for one checkout or archive_root for a saved project's archive (null for other archived tasks). include adds tasks outside the filters within the same conversation. read_completed controls completed tasks the user has read, except pinned, included and newest tasks. none skips them, all returns them and page returns ${READ_COMPLETED_PAGE_SIZE} per project. Pass back read_completed_through cursors and use read_completed_page for the next page of one project. search matches titles, descriptions, worker profiles, IDs, checkout paths and launch branches. Results count omitted tasks by project in read_completed and omitted matches in read_completed_matching.`,
-    schema: taskListInput.extend({
+    schema: z.strictObject({
+      ...taskListInput,
+      conversation_id: z.string().nullable().optional(),
+      repository: z.string().optional(),
+      project: z.string().min(1).max(maxPathLength).optional(),
       archive_root: z.string().min(1).max(maxPathLength).nullable().optional(),
       include: z.array(z.string()).max(10).optional(),
       read_completed: z.enum(readCompletedModes).default("none"),
@@ -176,7 +162,9 @@ export function panelViewTools(
           settings.panel.plan_usage_meter &&
           planUsageFor(
             c,
-            planUsageProvider ?? chatTask?.provider ?? activityTask?.provider,
+            host.planUsageProvider ??
+              chatTask?.provider ??
+              activityTask?.provider,
           );
 
         const read = {
@@ -223,6 +211,20 @@ export function panelViewTools(
   };
 
   return {
+    app_get_panel_context: tool({
+      title: "Get panel defaults",
+      readOnly: true,
+      description:
+        "User interface only: resolve the panel's repository, revision and conversation from explicit arguments, host_directory or this conversation's history. task_id selects an owned task. null conversation_id means all conversations.",
+      schema: panelContextInput,
+      run: (a, hints) =>
+        resolvePanelContext(
+          c,
+          owner,
+          withPanelHints(a, hints),
+          host.sessionProject,
+        ),
+    }),
     app_list_tasks: list,
     app_get_attachment: tool({
       title: "Read attachment",

@@ -108,7 +108,7 @@ test.for([
 
       const authenticated = await post(
         "/api/tools/list_tasks",
-        {},
+        { scope: "all" },
         {
           Origin: lanOrigin,
           Cookie: session,

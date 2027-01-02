@@ -5,7 +5,7 @@ import { MAX_MISSING_CHECKOUTS } from "../../../../shared/projects/project-key.t
 import type { InputAuthority } from "../../../../shared/tasks/model.ts";
 import { Control } from "../../../features/tasks/runtime/control.ts";
 import { archivedFilters } from "../../../features/tasks/storage/task-rows.ts";
-import type { HostAdapter } from "../../host/host-adapter.ts";
+import type { HostAdapter, HostHints } from "../../host/host-adapter.ts";
 
 /**
  * The input of a tool that takes a task. Tool inputs are strict, so a misnamed
@@ -39,17 +39,13 @@ export const time = z
   .transform((value) => new Date(value).toISOString());
 
 /** What the agent's and the panel's task lists both take. */
-export const taskListInput = z.strictObject({
-  conversation_id: z.string().nullable().optional(),
-  repository: z.string().optional(),
-  project: z.string().min(1).max(maxPathLength).optional(),
+export const taskListInput = {
   archived: archivedFilter,
   search: z.string().max(1000).optional(),
-});
+};
 
 /** Request metadata supplied by the transport, separate from tool arguments. */
-export interface ToolRequest {
-  directory?: string;
+export interface ToolRequest extends HostHints {
   signal?: AbortSignal;
 }
 
@@ -72,15 +68,8 @@ type Tool<S extends z.ZodType, R> = {
   openWorld?: boolean;
   /** Returns a task and opens the panel inline beside the chat. */
   panel?: boolean;
-  /**
-   * Which host hints fill missing arguments: the chat for `chat`, and also
-   * the host directory for `panel`. See withConversation.
-   */
-  conversation?: ConversationHints;
   run(args: z.output<S>, request: ToolRequest): R;
 };
-
-export type ConversationHints = "chat" | "panel";
 
 export type AnyTool = Tool<z.ZodType<Record<string, unknown>>, unknown>;
 

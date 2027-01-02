@@ -220,7 +220,12 @@ test("panel_call checks the pane key before forwarding user actions or changing 
     }
 
     forwarded.push(
-      json(req).then((body) => [path, body, req.headers["x-host-directory"]]),
+      json(req).then((body) => [
+        path,
+        body,
+        req.headers["x-host-directory"],
+        req.headers["x-host-conversation"],
+      ]),
     );
 
     if (path.endsWith("/get_task")) {
@@ -296,7 +301,7 @@ test("panel_call checks the pane key before forwarding user actions or changing 
   }
 
   // The forged hint did not replace the launch session.
-  const listArgs = { archived: "exclude" };
+  const listArgs = { archived: "exclude", scope: "chat" };
   await client.callTool({ name: "list_tasks", arguments: listArgs });
 
   assert.deepEqual(
@@ -319,12 +324,13 @@ test("panel_call checks the pane key before forwarding user actions or changing 
   const directory = encodeURIComponent(pathToFileURL(project).href);
 
   assert.deepEqual(await Promise.all(forwarded), [
-    ["/api/user-tools/app_send_message", upload, directory],
-    ["/api/tools/get_task", task, directory],
-    ...["launch", "new-session", "current"].map((conversation_id) => [
+    ["/api/user-tools/app_send_message", upload, directory, "launch"],
+    ["/api/tools/get_task", task, directory, "launch"],
+    ...["launch", "new-session", "current"].map((conversation) => [
       "/api/tools/list_tasks",
-      { ...listArgs, conversation_id },
+      listArgs,
       directory,
+      conversation,
     ]),
   ]);
 });
@@ -342,7 +348,9 @@ test("Claude Code gets a wait as an MCP task that finishes once a task changes",
         ? finished
         : { changed: [], running: 1, marker: "5" };
 
-      waits.push(json(req));
+      waits.push(
+        json(req).then((body) => [req.headers["x-host-conversation"], body]),
+      );
     }
 
     res.end(JSON.stringify({ result }));
@@ -350,7 +358,7 @@ test("Claude Code gets a wait as an MCP task that finishes once a task changes",
 
   const transport = proxyTransport(
     service,
-    { SUBAGENT_PLATFORM_TOKEN: token },
+    { SUBAGENT_PLATFORM_TOKEN: token, CLAUDE_CODE_SESSION_ID: "launch" },
     "dist/claude-code-stdio.js",
   );
 
@@ -359,7 +367,7 @@ test("Claude Code gets a wait as an MCP task that finishes once a task changes",
   let id = 0;
 
   // The client SDK stops at MCP 2025-11-25, which has no tasks extension.
-  const request = async (method: string, params: object) => {
+  const request = async (method: string, params: object, meta = {}) => {
     const reply = new Promise((done) => (transport.onmessage = done));
 
     await transport.send({
@@ -369,6 +377,7 @@ test("Claude Code gets a wait as an MCP task that finishes once a task changes",
       params: {
         ...params,
         _meta: {
+          ...meta,
           "io.modelcontextprotocol/protocolVersion": "2026-07-28",
           "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
           "io.modelcontextprotocol/clientCapabilities": {
@@ -381,10 +390,11 @@ test("Claude Code gets a wait as an MCP task that finishes once a task changes",
     return reply;
   };
 
-  const task = await request("tools/call", {
-    name: "wait_for_tasks",
-    arguments: { conversation_id: "chat", marker: "3" },
-  });
+  const task = await request(
+    "tools/call",
+    { name: "wait_for_tasks", arguments: { marker: "3" } },
+    { "claudecode/sessionId": "chat" },
+  );
 
   expect(task).toMatchObject({ result: { resultType: "task" } });
   const { taskId } = (task as { result: { taskId: string } }).result;
@@ -398,9 +408,10 @@ test("Claude Code gets a wait as an MCP task that finishes once a task changes",
     }),
   );
 
+  // Later waits keep the chat that asked.
   assert.deepEqual(await Promise.all(waits), [
-    { conversation_id: "chat", marker: "3" },
-    { conversation_id: "chat", marker: "5" },
+    ["chat", { marker: "3" }],
+    ["chat", { marker: "5" }],
   ]);
 });
 

@@ -37,10 +37,16 @@ export function withMessageAt(
   return queue.toSpliced(at, 0, m);
 }
 
+/** The message that may have arrived, which holds the queue until the user decides. */
+export const uncertainMessage = (queue: readonly QueuedMessage[]) =>
+  queue.find((m) => m.submission === "uncertain");
+
 /** Refuses a change until the user decides about a message that may have arrived. */
 export function checkDelivery(messages: readonly QueuedMessage[]) {
-  if (messages.some((m) => m.submission === "uncertain")) {
-    throw new Error("Resolve the earlier message's delivery first.");
+  if (uncertainMessage(messages)) {
+    throw new Error(
+      "The worker may already have received a held message. Choose whether to send it again in the Delegated Work panel first.",
+    );
   }
 }
 

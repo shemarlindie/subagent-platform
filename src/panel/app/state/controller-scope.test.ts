@@ -38,7 +38,7 @@ test("panel bootstrap explicitly requests global scope; host scope lists the who
     await controller.start();
 
     assert.deepEqual(
-      transport.argsFor("get_panel_context"),
+      transport.argsFor("app_get_panel_context"),
       explicit ? [] : [{ conversation_id: null }],
     );
 
@@ -67,7 +67,7 @@ test("a host scope supersedes a pending initial conversation", async () => {
   await starting;
 
   assert.equal(controller.getSnapshot().conversation, "new-chat");
-  assert.deepEqual(transport.argsFor("get_panel_context"), []);
+  assert.deepEqual(transport.argsFor("app_get_panel_context"), []);
 });
 
 test("switching projects during a read shares only the final project's selection", async () => {
@@ -431,8 +431,9 @@ test("a task link changes chats without carrying a folder or worker state across
 
   transport.tasks = [task("b", "/b", "chat"), task("a", "/a", "chat")];
 
-  const context =
-    transport.holdNext<typeof transport.context>("get_panel_context");
+  const context = transport.holdNext<typeof transport.context>(
+    "app_get_panel_context",
+  );
 
   controller.applyScope(
     {
@@ -475,7 +476,7 @@ test("a task link changes chats without carrying a folder or worker state across
     chatProject: "/b",
   });
 
-  assert.deepEqual(transport.argsFor("get_panel_context"), [
+  assert.deepEqual(transport.argsFor("app_get_panel_context"), [
     { conversation_id: "chat" },
   ]);
 });

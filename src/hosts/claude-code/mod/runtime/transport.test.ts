@@ -119,7 +119,7 @@ test("only the latest task or session request can change scope or report an erro
   expect(sessionId).toHaveBeenCalledTimes(1);
   expect(call).toHaveBeenCalledTimes(3);
 
-  expect(call).toHaveBeenLastCalledWith("get_panel_context", {
+  expect(call).toHaveBeenLastCalledWith("app_get_panel_context", {
     conversation_id: "new",
   });
 

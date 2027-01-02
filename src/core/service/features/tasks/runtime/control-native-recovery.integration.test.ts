@@ -119,16 +119,20 @@ test.each([true, false])(
         name,
         { task_id: id, ...args },
         testHost,
-        "parent",
+        name.startsWith("app_") ? "user" : "parent",
       );
 
     try {
       await resumed.recover();
-      await assert.rejects(call("resume_queue", {}), /Resolve/);
+
+      await assert.rejects(
+        call("resume_queue", {}),
+        /may already have received a held message/,
+      );
 
       await assert.rejects(
         call("remove_queued_messages", { message_ids: [message_id] }),
-        /Resolve/,
+        /may already have received a held message/,
       );
 
       // An ordinary message waits behind the hold and learns what it is.
@@ -138,11 +142,11 @@ test.each([true, false])(
       });
 
       assert.equal(run.mock.calls.length, 1);
-      await call("resolve_steer_delivery", { message_id, resend });
+      await call("app_resolve_steer_delivery", { message_id, resend });
 
-      // A late choice, such as one from the panel, can't deliver it twice.
+      // A late choice, such as one from another panel, can't deliver it twice.
       await assert.rejects(
-        call("resolve_steer_delivery", { message_id, resend: true }),
+        call("app_resolve_steer_delivery", { message_id, resend: true }),
         /no longer awaiting/,
       );
 

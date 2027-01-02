@@ -68,7 +68,7 @@ async function start(
     ) as ReturnType<typeof pollMessages>;
 
   const get = (message_id: string) =>
-    callTool(c, "alice", "get_message", { ...args, message_id }, testHost);
+    callTool(c, "alice", "list_messages", { ...args, message_id }, testHost);
 
   const chat = (after = 0) =>
     chatRead(c.store, c.attachments, c.store.get(id, "alice"), { after });
@@ -137,7 +137,7 @@ test("a late child refreshes its original reply across a follow-up, including a 
       chat(panel.next_cursor).items.find((item) => item.id === reply.id),
     ).toMatchObject({ event_id: reply.event_id, message: late.messages[0] });
 
-    expect(await get(reply.id)).toEqual({ message: late.messages[0] });
+    expect(await get(reply.id)).toEqual({ messages: [late.messages[0]] });
     ctx.emit("agent.message", { role: "assistant", text: "Checking" });
     const progress = await waiting;
 
@@ -212,7 +212,7 @@ test("an edit without a final reply belongs to the failed outcome in both messag
 
   expect(messages.filter((m) => m.changes)).toEqual([outcome]);
 
-  expect(await get(outcome.id)).toEqual({ message: outcome });
+  expect(await get(outcome.id)).toEqual({ messages: [outcome] });
 
   expect(chat().items.at(-1)).toMatchObject({
     id: outcome.id,

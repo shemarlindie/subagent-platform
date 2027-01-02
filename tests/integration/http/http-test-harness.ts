@@ -239,7 +239,7 @@ export async function httpFixture(t: TestContext) {
     for (const task_id of ["unscoped", "other-thread", "other-project"]) {
       const task = c.store.get(task_id, "local");
 
-      for (const name of ["open_subagent_platform", "get_panel_context"]) {
+      for (const name of ["open_subagent_platform", "app_get_panel_context"]) {
         const selected = await transportClient.callTool({
           name,
           arguments: { task_id },
@@ -253,7 +253,7 @@ export async function httpFixture(t: TestContext) {
         );
 
         const context =
-          name === "get_panel_context"
+          name === "app_get_panel_context"
             ? (panel(selected)?.result as any)
             : selected.structuredContent;
 
@@ -283,7 +283,7 @@ export async function httpFixture(t: TestContext) {
 
   const checkGlobalCreation = async (transportClient: Client) => {
     const started = await transportClient.callTool({
-      name: "start_task",
+      name: "app_start_task",
       arguments: {
         description: "Global review [input]",
         provider: "fixture",
@@ -302,17 +302,6 @@ export async function httpFixture(t: TestContext) {
 
     assert.equal(task.conversation_id, undefined);
     assert.equal(c.store.get(task.id, "local").conversation_id, undefined);
-
-    assert.deepEqual(panel(started)?.panel_scope, {
-      conversation_id: null,
-      repository: dir,
-      revision: "HEAD",
-    });
-
-    assert.deepEqual(panel(started)?.panel_selection, {
-      task_id: task.id,
-      tab: "chat",
-    });
   };
 
   return {

@@ -36,7 +36,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
     set_task_pins: tool({
       title: "Change pinned tasks",
       description:
-        "Pin, move or unpin tasks in the user's task list. Put all the changes in one call, which applies them in turn. First read each pin_position from list_tasks with mode compact, pinned true and conversation_id null, since the user and other chats change the same list. Send only the tasks the user asked to move. The others shift to make room. Archived tasks can't be pinned and come back in skipped.",
+        "Pin, move or unpin tasks in the user's task list. Put all the changes in one call, which applies them in turn. First read each pin_position from list_tasks with mode compact, pinned true and scope all, since the user and other chats change the same list. Send only the tasks the user asked to move. The others shift to make room. Archived tasks can't be pinned and come back in skipped.",
       schema: z.strictObject({
         pins: z
           .array(
@@ -127,7 +127,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
     set_tasks_archived: tool({
       title: "Change archive status",
       description:
-        "Archive or restore tasks. Tasks with pending work are skipped. Set stop only when the user asks to stop that work. Otherwise, say why any were skipped and ask whether to stop and archive them. Tell the user which messages a stop removed. restore_queued_messages puts them back. To retry a session listed as failed, call again with only its ID.",
+        "Archive or restore tasks. Tasks with pending work are skipped. Set stop only when the user asks to stop that work. Otherwise, say why any were skipped and ask whether to stop and archive them. Tell the user which messages a stop removed. remove_queued_messages can put them back. To retry a session listed as failed, call again with only its ID.",
       schema: z.strictObject({
         task_ids: taskIds,
         archived: z.boolean(),

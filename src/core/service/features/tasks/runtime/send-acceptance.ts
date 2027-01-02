@@ -1,5 +1,6 @@
 import { checkWaitingLimit } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import type { Task, TaskMessage } from "../../../../shared/tasks/model.ts";
+import { uncertainMessage } from "../../../../shared/tasks/queue-state.ts";
 import type { Store } from "../storage/store.ts";
 import type { Control } from "./control.ts";
 import {
@@ -18,7 +19,6 @@ import {
   type SendOptions,
   type SentMessage,
 } from "./send-requests.ts";
-import { uncertainSteer } from "./steer-delivery.ts";
 import { measureTaskWrite, sendRef } from "./timing.ts";
 
 /**
@@ -45,7 +45,7 @@ export function commitSend(
 
 /** Only a delivery decision or an explicit retry can release these messages. */
 export const followUpHeld = (task: Task) =>
-  task.retry_pending || !!uncertainSteer(task);
+  task.retry_pending || !!uncertainMessage(task.queue);
 
 type Send = {
   save: () => void;

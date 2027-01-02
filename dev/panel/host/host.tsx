@@ -297,7 +297,7 @@ export function Host() {
         result = await fixtureServiceCall(name, args);
       } else {
         const input =
-          name === "get_panel_context" &&
+          name === "app_get_panel_context" &&
           acceptsHostDirectory(args, settings.threadId)
             ? { ...fixtureLaunchArgs(settings), ...args }
             : args;

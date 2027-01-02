@@ -14,7 +14,7 @@ import type { AnyTool, ToolContext } from "../server/tools/definition.ts";
 export interface HostHints {
   /**
    * The chat's working directory as a local `file:` URI. Within the path limit
-   * once read through `readHints` or `boundedDirectory`.
+   * once read through `boundedHints`.
    */
   directory?: string;
   /** The host's chat or session identifier. */
@@ -79,24 +79,16 @@ export function requestHost(hosts: HostAdapters, id: unknown) {
   return hosts.find((host) => host.id === id) ?? hosts[0];
 }
 
-/**
- * A directory hint, or nothing when it is longer than the path limit. Every
- * entry point passes the hint through this, so later code can trust its
- * length.
- */
-export function boundedDirectory(directory?: string) {
-  return directory !== undefined && directory.length <= maxPathLength
-    ? directory
-    : undefined;
+/** Drops blank or overlong values. Every entry point passes its hints through this. */
+export function boundedHints({ directory, conversation }: HostHints) {
+  return {
+    ...(directory && directory.length <= maxPathLength && { directory }),
+    ...(conversation?.trim() && conversation.length <= 256 && { conversation }),
+  } satisfies HostHints;
 }
 
-/** Reads a request's hints from the host, dropping an over-long directory. */
-export function readHints(
+/** Reads a request's hints from the host, dropping values out of bounds. */
+export const readHints = (
   host: HostAdapter,
   meta: Record<string, unknown> | undefined,
-): HostHints {
-  const { directory, ...hints } = host.hints(meta);
-  const bounded = boundedDirectory(directory);
-
-  return bounded === undefined ? hints : { ...hints, directory: bounded };
-}
+): HostHints => boundedHints(host.hints(meta));

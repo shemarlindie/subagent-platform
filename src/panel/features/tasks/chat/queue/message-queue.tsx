@@ -1,5 +1,6 @@
 import { memo } from "react";
 
+import { uncertainMessage } from "../../../../../core/shared/tasks/queue-state.ts";
 import {
   useController,
   useSnapshot,
@@ -50,7 +51,7 @@ export const MessageQueue = memo(function MessageQueue({
 
   // Steers the worker already has lead the queue and stay there.
   const first = queue.filter((message) => message.recorded).length;
-  const uncertain = queue.find((message) => message.submission === "uncertain");
+  const uncertain = uncertainMessage(queue);
   const reorderable = queue.length - first > 1;
   // Rows fade in when added, out when sent or removed, and slide when reordered.
   const [pendingList] = useAutoList<HTMLUListElement>();

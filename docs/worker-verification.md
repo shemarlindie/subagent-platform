@@ -90,9 +90,8 @@ policy changes.
 
 Run the `edits` scenario whenever you qualify a CLI or SDK version. It checks
 Write, Edit, NotebookEdit, large files, command edits, subagent edits and turn
-end through `list_messages` and `get_message` in `default`, `auto` and
-`bypassPermissions` modes. Its four tasks have cost limits of $1.50, $0.25,
-$0.25 and $0.50.
+end through `list_messages` in `default`, `auto` and `bypassPermissions` modes.
+Its four tasks have cost limits of $1.50, $0.25, $0.25 and $0.50.
 
 The script saves raw hook responses to `edit-hooks.json` in its temporary
 evidence directory, even when it fails. Review and sanitize them before you
