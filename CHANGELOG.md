@@ -3,6 +3,70 @@
 Each release's notes come from its section here. The release workflow fails
 without one. Write for users: what changed, and anything to do by hand.
 
+## 0.21.0
+
+### Breaking changes
+
+- Reload chats that are still open after the update. They can't use the new
+  service (#507, #536).
+- Codex tasks need Codex CLI 0.173.0 or later (#525).
+- If you call the MCP tools yourself (#507, #513, #521, #532, #535, #536):
+  - Replace `remove_queued_message` with `remove_queued_messages`, and
+    `get_message` with `list_messages` and its `message_id`.
+  - Choose tasks in `list_tasks` with `scope` instead of `conversation_id`.
+    `start_task` no longer takes `conversation_id` or `approval_mode`.
+  - Change cost limits with `update_budget` instead of `send_message`.
+  - `get_settings` now returns only `schema` and `values`.
+
+### Manage tasks in chat
+
+Ask your agent in Claude Code or Codex. See
+[Ask in chat](https://github.com/shemarlindie/subagent-platform/blob/main/docs/panel-guide.md#ask-in-chat)
+for examples.
+
+- Ask what needs you or what you missed in the work a chat delegated (#520).
+- Follow all of a chat's tasks at once. Claude Code wakes the chat when a task
+  finishes, fails, or needs you (#525).
+- Find and count earlier tasks from the chat, its project, or all your projects
+  (#506, #512, #536).
+- Stop, archive, and restore tasks (#515, #518).
+- Delete tasks. You always confirm first (#527).
+- Find out why a task stopped, then resume it (#526).
+- Edit, move, remove, and restore queued messages, and change the speed of the
+  next turn (#521).
+- Rename and pin tasks, and mark them read or unread (#528).
+- Raise or remove a task's cost limit (#513, #532).
+- Check how much of your Codex and Claude plans is left, how long tasks ran, and
+  Claude's estimated cost (#514, #519).
+
+Tools now have readable names in both apps. Codex may ask before your agent
+deletes tasks or changes a cost limit (#530).
+
+To load fewer tools, turn off **Additional chat tools** under **Settings** >
+**Chat and approvals**. Agents can still start, follow, steer, stop, find, and
+archive tasks (#537).
+
+### Claude Code panel
+
+- Choose whether to resend a message that Codex may already have received
+  (#536).
+
+### Fixes
+
+- Tasks started together in one project could fail while creating their
+  worktrees (#522).
+- Deleting from the archive could remove a task that was restored elsewhere
+  (#517).
+- Error messages say what went wrong and what to do next (#529, #531).
+- **Settings** could show a blank speed or lose an edit while models loaded
+  (#504).
+- **Mark read** and **Mark all read** no longer cover replies that arrive after
+  you click (#528).
+- Undo in the Codex panel no longer reverses queue changes made in chat (#521).
+- A refused queue action keeps its error on screen (#526).
+- The Claude usage meter shows when a refresh failed and clears when you switch
+  accounts. The Codex meter retries a failed first read (#514).
+
 ## 0.20.0
 
 ### Project access
