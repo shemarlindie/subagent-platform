@@ -41,7 +41,7 @@ Claude Code harness, and Codex runs through its local CLI.
 <br>
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/f8adce97-84a1-4e8a-a7ec-236108e33105">
-  <img width="1440" alt="Claude finds a way to pay twice after refreshing checkout. Codex fixes it and asks Claude to review the change." src="https://github.com/user-attachments/assets/f8b6248c-c3b1-4770-acd5-857685830b1a">
+  <img width="1440" alt="Claude notices that most of the shoe returns are one boot. Codex drops its plan for a size guide on every page and suggests a sizing tip for that boot." src="https://github.com/user-attachments/assets/f8b6248c-c3b1-4770-acd5-857685830b1a">
 </picture>
 </details>
 
@@ -84,7 +84,7 @@ Moving from Subagent Extension for Codex? Follow the
 Ask in a chat:
 
 - **Claude Code:** _"Have Codex review my uncommitted changes."_
-- **Codex:** _"Brainstorm with Claude on how to simplify signup."_
+- **Codex:** _"Brainstorm with Claude on how to reduce returns."_
 
 You can also manage tasks from chat, such as _"Archive the finished tasks."_ See
 [Ask in chat](docs/panel-guide.md#ask-in-chat) for more.

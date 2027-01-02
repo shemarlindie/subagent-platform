@@ -28,9 +28,9 @@ export type ShowcaseWindow = Window & {
 
 const opening: Scene = {
   items: 1,
-  working: "Updating checkout",
+  working: "Reading the returns",
   panel: "loading",
-  moment: { step: STEP.review },
+  moment: { step: STEP.research },
 };
 
 const theme: Theme =
