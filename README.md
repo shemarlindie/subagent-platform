@@ -10,7 +10,7 @@
   <a href="#install">Install</a> &ensp;·&ensp;
   <a href="#start-a-task">Start a task</a> &ensp;·&ensp;
   <a href="#documentation">Documentation</a> &ensp;·&ensp;
-  Videos: <a href="https://github.com/user-attachments/assets/0114015f-90b6-4dda-aec8-80e5c72eb49d">Claude Code</a>, <a href="https://github.com/user-attachments/assets/81bd955a-96bd-40e4-aae1-9af9f7b900e9">Codex</a>
+  Videos: <a href="https://github.com/user-attachments/assets/0114015f-90b6-4dda-aec8-80e5c72eb49d">Claude Code</a>, <a href="https://github.com/user-attachments/assets/3d6b60cc-ea63-450d-b34a-242ef4c5777f">Codex</a>
 </p>
 
 <p align="center">
@@ -40,8 +40,8 @@ Claude Code harness, and Codex runs through its local CLI.
 <summary><b>In Codex</b></summary>
 <br>
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/f8adce97-84a1-4e8a-a7ec-236108e33105">
-  <img width="1440" alt="Claude finds a way to pay twice after refreshing checkout. Codex fixes it and asks Claude to review the change." src="https://github.com/user-attachments/assets/f8b6248c-c3b1-4770-acd5-857685830b1a">
+  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/3b86c004-be37-4b60-921a-865f9863bc40">
+  <img width="1440" alt="Claude notices that most of the shoe returns are one boot. Codex drops its plan for a size guide on every page and suggests a sizing tip for that boot." src="https://github.com/user-attachments/assets/cf79dde1-6b80-44da-8f72-e602bc82613a">
 </picture>
 </details>
 
@@ -84,7 +84,7 @@ Moving from Subagent Extension for Codex? Follow the
 Ask in a chat:
 
 - **Claude Code:** _"Have Codex review my uncommitted changes."_
-- **Codex:** _"Brainstorm with Claude on how to simplify signup."_
+- **Codex:** _"Brainstorm with Claude on how to reduce returns."_
 
 You can also manage tasks from chat, such as _"Archive the finished tasks."_ See
 [Ask in chat](docs/panel-guide.md#ask-in-chat) for more.

@@ -1,4 +1,4 @@
-// Codex asks Claude for an independent review of checkout.
+// Codex and Claude work out why so many shoes are being returned.
 import type { Draft } from "../../../src/core/shared/tasks/conversation/drafts.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
 import { taskBase } from "../../panel/scenarios/scenario-context.ts";
@@ -21,60 +21,60 @@ export type CodexItem =
   /** An app Codex opens from a tool result, inline first. */
   | { kind: "app" };
 
-export const PROMPT =
-  "Have Claude review the changes and work through any issues together.";
+export const PROMPT = "Brainstorm with Claude before we build anything.";
 
-export const PUSH = "Yep, looks good. Push it.";
+export const GO_AHEAD = "Much simpler. Go ahead.";
 
 /** Codex's chat, in the order the demo reveals the items. */
 export const chat: CodexItem[] = [
   {
     kind: "user",
-    text: "Can you make it clearer when a payment is processing?",
+    text: "Look through last month’s returns. Why are so many shoes coming back?",
   },
   {
     kind: "prose",
-    text: "The Pay button now says “Processing…” until the receipt loads. All checkout tests pass.",
+    text: "Most were too small. I’d add a size guide to every shoe page.",
   },
   { kind: "user", text: PROMPT },
-  { kind: "prose", text: "I’ll ask Claude to review the changes." },
+  { kind: "prose", text: "I’ll see what Claude thinks." },
   { kind: "row", icon: "mcp", text: "MCP start_task on subx" },
   { kind: "app" },
-  { kind: "row", icon: "extension", text: "Read Claude’s review" },
+  { kind: "row", icon: "extension", text: "Read Claude’s findings" },
   {
     kind: "prose",
-    text: "Claude caught something I missed. I tried it in the sandbox and got two charges for one order.",
+    text: "Claude spotted something I missed. I checked the sales, and that boot comes back five times as often as our other shoes.",
   },
   {
     kind: "prose",
-    text: "I fixed it on the server. If the order is already paid, we return the original receipt.",
+    text: "We can skip the size guide and add a tip to that one page.",
   },
   { kind: "row", icon: "mcp", text: "MCP send_message on subx" },
   { kind: "row", icon: "extension", text: "Read Claude’s reply" },
   {
     kind: "prose",
-    text: "I added a test for that case. All checkout tests pass.",
+    text: "Here’s the plan. Next to the Trail Boot’s size picker, we’ll say “Runs small. Order half a size up.”",
   },
-  { kind: "user", text: PUSH },
+  { kind: "user", text: GO_AHEAD },
 ];
 
-/** The review and follow-up, in order. */
-export const STEP = { review: 0, findings: 1, followUp: 2, approved: 3 };
+/** The research and follow-up, in order. */
+export const STEP = { research: 0, finding: 1, followUp: 2, suggestion: 3 };
 
-const findings =
-  "I found a way to **get charged twice**.\n\nRefresh before the receipt loads and the Pay button comes back, even if the payment went through.";
+const finding =
+  "It’s mostly **one boot**.\n\nThe Trail Boot makes up 40 of the 52 “too small” returns. No other shoe has more than two.";
 
-const followUpMessage = "I’ve updated the code. Can you take another look?";
+const followUpMessage = "What if we tell people to order a size up?";
 
-const approved =
-  "A retry now returns the receipt without charging again. New orders still go through. **Good to push.**";
+const suggestion =
+  "Half a size is enough. Most people who swapped for a half size up kept that pair. I’d put the tip **next to the size picker**.";
 
 const storyTask: Task = {
   ...taskBase,
-  id: "showcase-checkout-review",
-  title: "Review the checkout changes",
-  worker_profile: "reviewer",
-  description: "Can you review the checkout changes before we ship?",
+  id: "showcase-shoe-returns",
+  title: "Look into shoe returns",
+  worker_profile: "researcher",
+  description:
+    "Can you look through last month’s returns and suggest what we should do?",
   // A read-only profile starts in plan mode.
   provider_options: {
     claude: {
@@ -128,14 +128,14 @@ export function storyAt({ step, streamed = 1 }: Moment) {
   const second = step >= STEP.followUp;
   let draft: Draft | undefined;
 
-  if (step >= STEP.findings) {
-    draft = addReply(t, 1, findings, second ? 1 : streamed);
+  if (step >= STEP.finding) {
+    draft = addReply(t, 1, finding, second ? 1 : streamed);
   }
 
   if (second) followUp(t, followUpMessage);
-  if (step === STEP.approved) draft = addReply(t, 2, approved, streamed);
+  if (step === STEP.suggestion) draft = addReply(t, 2, suggestion, streamed);
 
-  const done = (step === STEP.findings || step === STEP.approved) && !draft;
+  const done = (step === STEP.finding || step === STEP.suggestion) && !draft;
 
   const task: Task = {
     ...storyTask,
