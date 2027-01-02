@@ -97,7 +97,6 @@ async function requestedTask(
     status: "queued",
     pending_start: {
       options: parsed.provider_options,
-      approval_mode: parsed.approval_mode,
       model: !!asked.model,
       effort: explicitEffort,
       speed: isChoice(asked.speed),

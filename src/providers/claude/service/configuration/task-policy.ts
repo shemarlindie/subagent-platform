@@ -150,12 +150,6 @@ export const claudeTaskPolicy = {
   prepareStart(context) {
     const { input } = context;
 
-    if (input.approval_mode !== undefined) {
-      throw new Error(
-        "Claude uses permission_mode and approval_decider; approval_mode is only supported by execution-approval providers",
-      );
-    }
-
     const unsupported =
       input.reasoning_effort && !supportsClaudeEffort(input.reasoning_effort);
 

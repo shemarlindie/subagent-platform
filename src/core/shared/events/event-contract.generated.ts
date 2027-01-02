@@ -143,12 +143,6 @@ const agentInputSubmittedPayloadSchema = z.object({
 const agentPermissionDecidedPayloadSchema = z.object({
   tool: z.string(),
   input: z.record(z.string(), z.unknown()),
-  approval_mode: z.union([
-    z.literal("ask_user"),
-    z.literal("parent_agent"),
-    z.literal("auto_approve"),
-    z.literal("deny"),
-  ]),
   approved: z.boolean(),
   authority: z.literal("policy"),
 });

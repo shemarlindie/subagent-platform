@@ -1,3 +1,0 @@
-/** How to act on what a task reports, given with the tool that reads it. */
-export const PARENT_SUPERVISION_PROTOCOL =
-  "When a task waits for a decision, follow pending_response. Handle failures and interruptions explicitly. Report success only after reading the final reply. A reply's wrap_up ask waits on whoever sent the turn's message. If you sent it, answer with send_message, using one of its action labels or your own words, and pass it to the user only when the decision is theirs. Otherwise the user answers it in the panel. A queued follow-up is still pending work. If you lose the cursor, read again from after: 0.";

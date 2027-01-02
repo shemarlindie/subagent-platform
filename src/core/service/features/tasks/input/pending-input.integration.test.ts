@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 
+import { fixtureTaskPolicy } from "../../../../../../dev/service/fixture-provider-policy.ts";
 import { task as runningTask } from "../../../../shared/tasks/activity/activity-timeline-test-harness.ts";
-import { executionTaskPolicy } from "../../providers/task-policy.ts";
 import { captureTiming } from "../runtime/timing-test-harness.ts";
 import { testStore } from "../storage/store-test-harness.ts";
 import { PendingInput, UNEXPECTED_ANSWER } from "./pending-input.ts";
@@ -23,7 +23,7 @@ async function setup() {
   const input = new PendingInput(
     task,
     store,
-    () => executionTaskPolicy,
+    () => fixtureTaskPolicy,
     new AbortController().signal,
   );
 

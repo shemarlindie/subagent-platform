@@ -106,7 +106,6 @@ export class PendingInput {
       this.store.event(t, "agent.permission_decided", {
         tool,
         input,
-        approval_mode: t.approval_mode ?? "ask_user",
         approved,
         authority: "policy",
       });
@@ -115,7 +114,7 @@ export class PendingInput {
         approved,
         message: approved
           ? undefined
-          : "Execution denied by task approval mode",
+          : "Denied by the task's permission settings",
       };
     }
 

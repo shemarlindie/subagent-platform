@@ -129,7 +129,6 @@ interface AgentInputSubmittedPayload {
 interface AgentPermissionDecidedPayload {
   tool: string;
   input: Record<string, unknown>;
-  approval_mode: "ask_user" | "parent_agent" | "auto_approve" | "deny";
   approved: boolean;
   authority: "policy";
 }

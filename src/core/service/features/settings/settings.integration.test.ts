@@ -136,11 +136,9 @@ test("settings sections have unique IDs and cover every shown value once", () =>
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(new Set(listed(result)).size, listed(result).length);
 
-  // The execution approval mode is for agents and execution providers. The
-  // panel presents native permission settings instead. The attachment preview has
-  // its own wrapping option. The fixture worker has no settings section.
+  // The attachment preview has its own wrapping option. The fixture worker has
+  // no settings section.
   const unlisted = [
-    "approvals.execution_mode",
     "models.providers.fixture.speed",
     "panel.attachment_wrap_lines",
   ];
@@ -840,7 +838,6 @@ test("updates to user-only settings need user authority and save nothing", () =>
 
   for (const [set, title] of [
     [{ approvals: { decider: "parent_agent" } }, "Approval decision maker"],
-    [{ approvals: { execution_mode: "deny" } }, "Execution approval mode"],
     [
       { providers: { claude: { permission_mode: "bypassPermissions" } } },
       "Claude permission mode",

@@ -10,7 +10,6 @@ import { providerDefinitions } from "../providers/registry.ts";
 import { speedSchema } from "../providers/speed.ts";
 import {
   approvalDeciderSchema,
-  approvalModeSchema,
   modelNameSchema,
   reasoningSchema,
   roles,
@@ -198,13 +197,6 @@ export const sharedSettingsSchema = once(() =>
             description: settingHelp.decider,
           })
           .default("user"),
-        execution_mode: approvalModeSchema
-          .meta({
-            title: "Execution approval mode",
-            description:
-              "Default for execution providers: ask user, delegate to the parent agent, auto-approve within the sandbox, or deny execution requests. Native permission settings are independent.",
-          })
-          .default("ask_user"),
       })
       .meta({ userOnly: true })
       .prefault({}),

@@ -2,7 +2,6 @@ import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { HostAdapter } from "../../../core/service/platform/host/host-adapter.ts";
-import { serverInstructions } from "../../../core/service/platform/host/instructions.ts";
 
 let sessionHint: string | undefined;
 
@@ -23,11 +22,6 @@ export const claudeCodeHost: HostAdapter = {
   sessionProject: true,
   continuesFromTasks: true,
   capabilities: {},
-  instructions: serverInstructions(
-    "Build with Claude and Codex together. Delegate work to Codex from Claude Code.",
-    "Call open_panel when the user asks to see the Delegated Work panel or a task in it. They can also open it with /delegated-work.",
-    "Omit repository to start in the session project and approve it. For another project, use list_projects or the user's explicit absolute path. Never guess or substitute the session project.",
-  ),
   hints(meta) {
     const directory = process.env.CLAUDE_PROJECT_DIR;
 

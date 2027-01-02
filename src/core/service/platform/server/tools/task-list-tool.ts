@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { MISSING_CHECKOUTS } from "../../../../shared/projects/project-key.ts";
 import { roles, statuses } from "../../../../shared/tasks/model.ts";
 import { taskSummary } from "../../../../shared/tasks/task-list.ts";
 import { attentionSummary } from "../../../features/tasks/conversation/attention.ts";
@@ -56,7 +55,8 @@ export const listTasksTool = ({ c, owner }: ToolContext) =>
     title: "List tasks",
     readOnly: true,
     conversation: "chat",
-    description: `List, search or count your tasks, newest first. null conversation_id means all conversations, and omitting it can mean only the current chat. repository is one exact checkout. project is a main checkout with its linked worktrees, or ${MISSING_CHECKOUTS} for tasks whose main checkout is unknown. search finds one phrase, ignoring case, in titles, descriptions, worker profiles, IDs, checkout paths and launch branches. Find tasks with mode compact, which returns { scope, tasks, next_cursor } a page at a time, as do summaries with limit or cursor. Each summary has the task's status, turn, the kind of any pending_input, error, queued message count, plan progress (done, total and the current step) and an excerpt of its latest reply. Every task stays open until it is archived, whatever its status. If the user asks for similar open tasks before starting work, show the matches and wait for their choice. Never resume a task on a title match alone. Read a task's full state with get_task and its conversation with list_messages.`,
+    description:
+      "List, search, or count tasks, newest first. Omitting conversation_id can mean only this chat, and null means all chats. repository is one checkout, and project includes its linked worktrees. search finds one phrase in titles, descriptions, IDs, paths, and branches. Tasks stay open until archived. Don't continue a task just because its title matches.",
     schema: listInput,
     run: ({ mode, limit, cursor, conversation_id, repository, ...rest }) => {
       const filters: TaskFilters = {

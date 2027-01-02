@@ -96,7 +96,7 @@ export function agentUsageTools({ c, owner }: ToolContext) {
       readOnly: true,
       conversation: "chat",
       description:
-        "Read plan limits or task history. Never report missing figures as zero.\nlimits: how much of each plan limit the workers' accounts have used and left, and when it resets. Covers all of an account's use, not a task's. A worker's account can differ from this app's, so for this chat's own plan use the app's usage tool if it has one. status is available, stale (figures are from read_at), signed_out (pass on message), no_limits (as with an API key) or unavailable (list_workers may say why).\nhistory: turns, runtime and cost of delegated tasks, archived ones included. Token counts for tasks aren't available. Omitting conversation_id can mean this chat. Pass null for all chats. summed_runtime_ms adds up turns that can overlap, so it isn't elapsed time. cost_usd is an estimate that only Claude reports, so never compare workers by cost. Mention gaps, the turns missing a figure.",
+        "Read plan limits or task history. Never report missing figures as zero.\nlimits: what the workers' accounts have used and left, including use outside these tasks. For this chat's own plan, use the app's usage tool if it has one. stale figures are from read_at.\nhistory: turns, runtime, and cost of delegated tasks, including archived ones. There are no token counts. Omitting conversation_id can mean only this chat, and null means all chats. summed_runtime_ms adds up turns that can overlap. Only Claude reports cost_usd, an estimate, so don't compare workers by cost. Mention gaps, the turns missing a figure.",
       schema: usageInput,
       run: async (input) => {
         if (input.mode === "history") return history(input);

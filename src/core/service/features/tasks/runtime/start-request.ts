@@ -53,7 +53,6 @@ export async function resolveStart(
   const input: Start = {
     ...task,
     provider_options: requested.options,
-    approval_mode: requested.approval_mode,
   };
 
   const readiness = await provider.readiness?.(

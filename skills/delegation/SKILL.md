@@ -3,8 +3,8 @@ name: delegation
 description: Delegate investigations, reviews and implementation to background workers through this plugin's MCP tools. Use when the user asks to delegate work, or asks Claude, Codex or another worker to review, research or change code.
 ---
 
-The MCP server instructions give the workflow, and each tool description gives
-its contract. This skill covers the judgment calls they leave to you.
+Each tool's description gives its contract. This skill covers the judgment calls
+they leave to you.
 
 ## Choose the repository
 
@@ -30,6 +30,7 @@ Use `current_repo` to work in the user's checkout with its uncommitted changes.
 Use `worktree` for isolated or parallel edits from a committed revision. Omit
 `workspace_strategy` to use the saved default. Attach `{ source: "diff" }` if
 the worker needs to see uncommitted changes from the original checkout.
+If a worktree isn't available, ask before using `current_repo` instead.
 
 ## Write the request
 
@@ -69,7 +70,8 @@ distinct `project_review.group` value.
 For `decision_maker=user`, confirm one decision in the host or use **Needs you**.
 
 When asking the user, identify the worker, checkout, approval or settings
-source and affected tasks. Offer the listed action or **Decline**.
+source and affected tasks, and say what approval grants. Offer the listed action
+or **Decline**.
 
 ## Respect authority
 

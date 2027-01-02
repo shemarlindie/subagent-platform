@@ -9,7 +9,7 @@ export function agentWorkerTools({ c, owner }: ToolContext) {
       title: "List workers",
       readOnly: true,
       description:
-        "List installed providers, profiles and capabilities. Pass the task's repository for project models, sign-in and managed limits. Before approval, model choices come from global settings and readiness checks only the installation. When readiness.ready is false, report readiness.message to the user instead of retrying. An explicitly requested blocked choice fails. A blocked saved permission can have a fallback. The worker enforces policy when it runs.",
+        "List providers, profiles, models, and readiness. Pass the task's repository for project models and sign-in. If readiness.ready is false, report readiness.message instead of retrying.",
       schema: z.strictObject({
         repository: z.string().optional(),
         catalog: z

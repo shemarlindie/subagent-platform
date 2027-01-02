@@ -656,12 +656,8 @@ test("host teardown during connect does not query host capabilities afterward", 
 test("host routes user actions through app-only aliases and preserves settings envelopes", async () => {
   const { transport, calls, respond } = setupHost();
 
-  const taskArgs = {
-    description: "Review changes",
-    approval_mode: "parent_agent",
-  };
-
-  const task = { id: "created", approval_mode: "parent_agent" };
+  const taskArgs = { description: "Review changes" };
+  const task = { id: "created" };
 
   respond({
     structuredContent: {
@@ -690,11 +686,11 @@ test("host routes user actions through app-only aliases and preserves settings e
   });
 
   const settingsArgs = {
-    set: { approvals: { execution_mode: "parent_agent" } },
+    set: { approvals: { decider: "parent_agent" } },
   };
 
   const settings = {
-    values: { approvals: { execution_mode: "parent_agent" } },
+    values: { approvals: { decider: "parent_agent" } },
     schema: { type: "object" },
     sections: [],
   };

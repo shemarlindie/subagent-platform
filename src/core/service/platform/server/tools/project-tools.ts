@@ -55,7 +55,7 @@ export function agentProjectTools({ c, owner, host }: ToolContext) {
       title: "List projects",
       readOnly: true,
       description:
-        "List approved folders and linked worktrees without granting access. Pass an available checkout's repository to start_task. Skip missing folders. For linked worktrees, project names the main checkout, inherited means it supplies approval, and checkout_branch names the current branch when known. Only git: ready supports new worktrees. For an unapproved chat project, follow get_current_project's next_step.",
+        "List approved folders and their linked worktrees. Skip missing folders. Only git: ready supports new worktrees. If the chat's project isn't approved, use get_current_project.",
       schema: z.strictObject({}),
       run: () => c.projects?.listWithGit() ?? [],
     }),

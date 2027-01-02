@@ -1,11 +1,7 @@
 import * as z from "zod";
 
 import { projectScope } from "../projects/project-review.ts";
-import {
-  approvalModeSchema,
-  deliveries,
-  providerOptionsSchema,
-} from "./model.ts";
+import { deliveries, providerOptionsSchema } from "./model.ts";
 
 /** A follow-up keeps its identity and any native submission receipt when it moves between queues. */
 const taskMessageSchema = z.looseObject({
@@ -31,7 +27,6 @@ export const turnStateSchema = z.object({
       effort: z.boolean(),
       speed: z.boolean(),
       options: providerOptionsSchema.optional(),
-      approval_mode: approvalModeSchema.optional(),
     })
     .optional(),
   /** A reviewed opening is provisional until the worker can take the turn. */

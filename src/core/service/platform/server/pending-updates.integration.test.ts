@@ -132,7 +132,7 @@ test("pending updates cover replies, failures, budget stops and routed requests"
 
   const parentDecides = save("parent-decides", {
     status: "waiting",
-    approval_mode: "parent_agent",
+    provider_options: { fixture: { approval_decider: "parent_agent" } },
     pending_input: permission("parent-decides"),
   });
 
