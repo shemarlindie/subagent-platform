@@ -62,7 +62,7 @@ export function captureScenes(global: boolean) {
       ...openManage,
       "manage-settings",
       "settings-task",
-      { wait: "setting-task-worktree_branch_prefix" },
+      { wait: "Worktree branch prefix" },
     ],
   };
 }
