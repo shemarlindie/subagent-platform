@@ -69,7 +69,7 @@ export function agentUsageTools(context: ToolContext) {
 
     const filters: TaskFilters = {
       ...(task_id
-        ? { ids: [task_id] }
+        ? { ids: [task_id], repository: input.repository || undefined }
         : await taskScope(context, input, request)),
       provider,
     };
@@ -78,11 +78,8 @@ export function agentUsageTools(context: ToolContext) {
       filters: {
         ...(task_id
           ? { task_id }
-          : {
-              scope: input.scope,
-              project: filters.project,
-              repository: filters.repository,
-            }),
+          : { scope: input.scope, project: filters.project }),
+        repository: filters.repository,
         provider,
         since,
         before,

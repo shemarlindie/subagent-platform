@@ -5,7 +5,6 @@ import { pathToFileURL } from "node:url";
 
 import { test, type TestContext } from "vitest";
 
-import { testHost } from "../../../../../tests/support/helpers.ts";
 import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { testTask } from "../../../../../tests/support/task.ts";
 import type { Task } from "../../../shared/tasks/model.ts";
@@ -17,9 +16,11 @@ import {
   markUnread,
 } from "../../features/tasks/storage/store-test-harness.ts";
 import { RepositoryNotApproved } from "../../features/workspaces/workspace.ts";
-import { readHints } from "../host/host-adapter.ts";
-import { definitions, withConversation } from "../server/tools.ts";
-import { panelTaskList, resolvePanelContext } from "./panel-context.ts";
+import {
+  panelTaskList,
+  resolvePanelContext,
+  withPanelHints,
+} from "./panel-context.ts";
 
 async function fixture(t: TestContext) {
   const {
@@ -394,91 +395,17 @@ testDirectoryLinks(
   },
 );
 
-test("host correlation honors explicit values and isolates supported tools", () => {
-  const tools = definitions({} as Control, "alice", testHost);
+test("the panel uses this chat's folder only for this chat", () => {
+  const hints = { conversation: "session", directory: "file:///project" };
+  const current = { conversation_id: "session" };
+  const other = { conversation_id: "other" };
 
-  const hints = (name: string) =>
-    name === "open_subagent_platform" ? "panel" : tools[name]?.conversation;
+  assert.deepEqual(withPanelHints(other, hints), other);
 
-  const host = { conversation: "session", directory: "file:///project" };
-
-  for (const name of [
-    "app_start_task",
-    "open_subagent_platform",
-    "app_get_panel_context",
-  ]) {
-    assert.equal(
-      withConversation(hints(name), {}, host).conversation_id,
-      "session",
-    );
-
-    for (const conversation_id of ["explicit", null]) {
-      assert.equal(
-        withConversation(hints(name), { conversation_id }, host)
-          .conversation_id,
-        conversation_id,
-      );
-    }
-  }
-
-  for (const conversation of ["", "   ", "x".repeat(257)]) {
-    assert.deepEqual(
-      readHints(
-        { ...testHost, capabilities: {}, hints: () => ({ conversation }) },
-        {},
-      ),
-      {},
-    );
-  }
-
-  assert.deepEqual(
-    withConversation(hints("get_task"), { task_id: "owned" }, host),
-    { task_id: "owned" },
-  );
-
-  assert.equal(
-    withConversation(hints("app_start_task"), {}, host).host_directory,
-    undefined,
-  );
-
-  for (const name of ["open_subagent_platform", "app_get_panel_context"]) {
-    assert.deepEqual(
-      withConversation(hints(name), { task_id: "owned" }, host),
-      { task_id: "owned" },
-    );
-
-    for (const conversation_id of [null, "another-chat"]) {
-      assert.deepEqual(
-        withConversation(hints(name), { conversation_id }, host),
-        {
-          conversation_id,
-        },
-      );
-    }
-
-    assert.equal(
-      withConversation(
-        hints(name),
-        { conversation_id: host.conversation },
-        host,
-      ).host_directory,
-      host.directory,
-    );
-
-    assert.equal(
-      withConversation(hints(name), {}, host).host_directory,
-      "file:///project",
-    );
-
-    assert.equal(
-      withConversation(
-        hints(name),
-        { host_directory: "file:///explicit" },
-        host,
-      ).host_directory,
-      "file:///explicit",
-    );
-  }
+  assert.deepEqual(withPanelHints(current, hints), {
+    ...current,
+    host_directory: hints.directory,
+  });
 });
 
 test("the task list leaves out read completed tasks unless asked, keeping included, pinned, blocked and newest ones", async (t) => {

@@ -37,6 +37,7 @@ import {
   type HostHints,
 } from "../host/host-adapter.ts";
 import { serverInstructions } from "../host/instructions.ts";
+import { withPanelHints } from "../panel/panel-context.ts";
 import { delegationPanel } from "../panel/panel.ts";
 import { connectService } from "../service/launcher.ts";
 import { packagePath, packageVersion } from "../service/runtime.ts";
@@ -51,7 +52,6 @@ import {
   toolError,
   toolRegistration,
   toolStructuredContent,
-  withConversation,
 } from "./tools.ts";
 import type { AnyTool } from "./tools/definition.ts";
 
@@ -267,7 +267,7 @@ export function runStdioProxy({
 
       const response = await service.post(
         `${d.userOnly ? "user-tools" : "tools"}/${tool}`,
-        withConversation(d.conversation, args, hints),
+        args,
         {
           timeout: serviceTimeout(tool, args),
           headers: {
@@ -377,7 +377,7 @@ export function runStdioProxy({
         async (args, { mcpReq }): Promise<CallToolResult> => {
           try {
             return await panel.open(
-              withConversation("panel", args, hintsFor(mcpReq._meta)),
+              withPanelHints(args, hintsFor(mcpReq._meta)),
             );
           } catch (error) {
             return toolError(String(error));

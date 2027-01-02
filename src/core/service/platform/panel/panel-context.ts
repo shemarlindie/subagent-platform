@@ -1,7 +1,10 @@
 import { z } from "zod";
 
 import { maxPathLength } from "../../../shared/filesystem/path-limit.ts";
-import type { PanelOutput } from "../../../shared/panel/panel-contract.ts";
+import {
+  acceptsHostDirectory,
+  type PanelOutput,
+} from "../../../shared/panel/panel-contract.ts";
 import type { Task } from "../../../shared/tasks/model.ts";
 import type {
   ReadCompletedMode,
@@ -20,6 +23,7 @@ import type { Control } from "../../features/tasks/runtime/control.ts";
 import type { TaskFilters } from "../../features/tasks/storage/task-rows.ts";
 import { linkedCheckout } from "../../features/workspaces/checkout.ts";
 import { WindowsWorktreeError } from "../../features/workspaces/git.ts";
+import type { HostHints } from "../host/host-adapter.ts";
 
 export const panelContextInput = z.strictObject({
   conversation_id: z.string().min(1).max(256).nullable().optional(),
@@ -36,6 +40,25 @@ export const panelContextInput = z.strictObject({
 });
 
 export type PanelContextInput = z.infer<typeof panelContextInput>;
+
+/**
+ * Fills in the chat and folder a host reports. They scope the panel and never
+ * grant access. A selected task supplies its own scope.
+ */
+export function withPanelHints<T extends PanelContextInput>(
+  args: T,
+  { conversation, directory }: HostHints,
+): T {
+  return {
+    ...(conversation &&
+      args.task_id === undefined && { conversation_id: conversation }),
+    ...(directory &&
+      acceptsHostDirectory(args, conversation) && {
+        host_directory: directory,
+      }),
+    ...args,
+  };
+}
 
 /** A task link selects its task, including when opened in the all-chats panel. */
 export function taskPanelContext(

@@ -243,7 +243,7 @@ export function codexMeta(
 }
 
 /**
- * Fixture stand-in for the service's withConversation: Codex launches with
+ * Fixture stand-in for the service's withPanelHints: Codex launches with
  * empty arguments, and the service turns the thread metadata into these.
  */
 export function fixtureLaunchArgs(

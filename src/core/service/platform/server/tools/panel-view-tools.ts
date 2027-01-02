@@ -19,6 +19,7 @@ import {
   panelContextInput,
   panelTaskList,
   resolvePanelContext,
+  withPanelHints,
 } from "../../panel/panel-context.ts";
 import { wslPaths } from "../../wsl/windows-host.ts";
 import {
@@ -213,11 +214,16 @@ export function panelViewTools({ c, owner, host }: ToolContext) {
     app_get_panel_context: tool({
       title: "Get panel defaults",
       readOnly: true,
-      conversation: "panel",
       description:
         "User interface only: resolve the panel's repository, revision and conversation from explicit arguments, host_directory or this conversation's history. task_id selects an owned task. null conversation_id means all conversations.",
       schema: panelContextInput,
-      run: (a) => resolvePanelContext(c, owner, a, host.sessionProject),
+      run: (a, hints) =>
+        resolvePanelContext(
+          c,
+          owner,
+          withPanelHints(a, hints),
+          host.sessionProject,
+        ),
     }),
     app_list_tasks: list,
     app_get_attachment: tool({

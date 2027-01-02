@@ -8,7 +8,11 @@ import { toolFailure } from "../../../shared/panel/tool-reply.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
 import { readHints, type AppHostAdapter } from "../host/host-adapter.ts";
 import { serverInstructions } from "../host/instructions.ts";
-import { panelTaskList, resolvePanelContext } from "../panel/panel-context.ts";
+import {
+  panelTaskList,
+  resolvePanelContext,
+  withPanelHints,
+} from "../panel/panel-context.ts";
 import { delegationPanel } from "../panel/panel.ts";
 import { packageVersion } from "../service/runtime.ts";
 import { productGlyphIcons } from "./product-glyph.ts";
@@ -18,7 +22,6 @@ import {
   toolError,
   toolRegistration,
   toolStructuredContent,
-  withConversation,
   withoutPrivateTaskState,
 } from "./tools.ts";
 
@@ -68,11 +71,7 @@ export function mcp(
           const result = withoutPrivateTaskState(
             await observeTool(
               name,
-              () =>
-                d.run(withConversation(d.conversation, args, hints), {
-                  ...hints,
-                  signal: ctx.mcpReq.signal,
-                }),
+              () => d.run(args, { ...hints, signal: ctx.mcpReq.signal }),
               d.readOnly === true,
               ctx.mcpReq.signal,
             ),
@@ -95,9 +94,7 @@ export function mcp(
 
   server.registerTool(panel.name, panel.tool, (args, ctx) =>
     toolResult(() =>
-      panel.open(
-        withConversation("panel", args, readHints(host, ctx.mcpReq._meta)),
-      ),
+      panel.open(withPanelHints(args, readHints(host, ctx.mcpReq._meta))),
     ),
   );
 

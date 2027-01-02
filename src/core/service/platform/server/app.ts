@@ -6,8 +6,7 @@ import { toolFailure } from "../../../shared/panel/tool-reply.ts";
 import type { DraftUpdate } from "../../../shared/tasks/conversation/drafts.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
 import {
-  boundedConversation,
-  boundedDirectory,
+  boundedHints,
   requestHost,
   type HostAdapters,
 } from "../host/host-adapter.ts";
@@ -38,10 +37,10 @@ function forwardedHints(headers: express.Request["headers"]) {
     }
   };
 
-  return {
-    directory: boundedDirectory(read("x-host-directory")),
-    conversation: boundedConversation(read("x-host-conversation")),
-  };
+  return boundedHints({
+    directory: read("x-host-directory"),
+    conversation: read("x-host-conversation"),
+  });
 }
 
 export function application(

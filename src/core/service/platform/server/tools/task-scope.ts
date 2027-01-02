@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
-import { resolveHostProject } from "../../../features/projects/chat-project.ts";
+import { hostProjectCandidate } from "../../../features/projects/host-project.ts";
 import { approvedFolder } from "../../../features/projects/projects.ts";
 import type { TaskFilters } from "../../../features/tasks/storage/task-rows.ts";
 import { linkedCheckout } from "../../../features/workspaces/checkout.ts";
@@ -28,19 +28,16 @@ type TaskScope = z.output<typeof taskScopeInput>;
 
 /**
  * The main checkout of a named project, or of the one the chat runs in. Either
- * can be a linked worktree. A folder that isn't approved is used as it is,
- * since Git runs only in approved ones.
+ * can be a linked worktree, which is looked up only once it's approved.
  */
 async function mainCheckout(
-  { c, owner, host }: ToolContext,
+  { c, host }: ToolContext,
   named: string | undefined,
   directory: string | undefined,
 ) {
-  const found = named
-    ? undefined
-    : await resolveHostProject(c, owner, directory, host.sessionProject);
-
-  const folder = named ?? found?.candidate.repository;
+  const folder =
+    named ??
+    (await hostProjectCandidate(c, directory, host.sessionProject))?.repository;
 
   if (!folder) {
     throw new Error(
@@ -48,7 +45,7 @@ async function mainCheckout(
     );
   }
 
-  const approved = found?.repository ?? (await approvedFolder(c, named));
+  const approved = await approvedFolder(c, folder);
   if (!approved) return folder;
 
   return (await linkedCheckout(approved)).project ?? approved;
