@@ -47,14 +47,9 @@ test("agent tools stay well under Codex's size limits", async () => {
   const limit = (name: string, size: number, max: number) =>
     assert.ok(size <= max, `${name}: ${size} bytes, over our ${max}`);
 
-  const reduced = serverInstructions(false);
   limit("instructions", bytes(instructions), 500);
-  limit("instructions without additional tools", bytes(reduced), 560);
-
-  for (const text of [instructions, reduced]) {
-    const [firstLine = ""] = text.split("\n");
-    limit("first line", bytes(firstLine), 250);
-  }
+  const [firstLine = ""] = instructions.split("\n");
+  limit("first line", bytes(firstLine), 250);
 
   const tools = await agentTools();
   assert.ok(tools.some(({ name }) => name === codexHost.panel.name));

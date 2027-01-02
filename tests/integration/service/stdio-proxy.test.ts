@@ -22,7 +22,11 @@ import {
 import { serviceIdentity } from "../../../src/core/service/platform/service/identity.ts";
 import { isProcessRunning } from "../../../src/core/service/platform/service/process-info.ts";
 import { databasePath } from "../../../src/core/service/platform/service/runtime.ts";
-import { listenOnFreePort, testDirectory } from "../../support/helpers.ts";
+import {
+  listenOnFreePort,
+  testDirectory,
+  testHost,
+} from "../../support/helpers.ts";
 import { freePort, stopService } from "../../support/service.ts";
 import { proxy, proxyTransport } from "../../support/stdio.ts";
 
@@ -538,7 +542,7 @@ test("turning off additional chat tools hides them from agents before the servic
   new Settings(database, () => ["claude"]).update(
     "local",
     { set: { chat: { additional_tools: false } } },
-    { id: "codex", defaultProvider: "claude" },
+    testHost,
   );
 
   const visibility = async (entry: string) => {
@@ -551,11 +555,11 @@ test("turning off additional chat tools hides them from agents before the servic
 
     const { tools } = await client.listTools();
 
-    return (name: string) =>
-      (
-        tools.find((tool) => tool.name === name)?._meta?.ui as
-          { visibility: string[] } | undefined
-      )?.visibility;
+    return tools
+      .filter(({ name }) =>
+        ["rename_task", "set_tasks_archived"].includes(name),
+      )
+      .map(({ name, _meta }) => [name, _meta?.ui]);
   };
 
   const [codex, claude] = await Promise.all([
@@ -563,11 +567,9 @@ test("turning off additional chat tools hides them from agents before the servic
     visibility("dist/claude-code-stdio.js"),
   ]);
 
-  const agent = ["model", "app"];
-  assert.deepEqual(codex("set_tasks_archived"), agent);
-  assert.deepEqual(claude("set_tasks_archived"), agent);
+  const archive = ["set_tasks_archived", { visibility: ["model", "app"] }];
 
   // The Codex panel still calls it. Claude Code's pane has its own route.
-  assert.deepEqual(codex("rename_task"), ["app"]);
-  assert.equal(claude("rename_task"), undefined);
+  assert.deepEqual(codex, [["rename_task", { visibility: ["app"] }], archive]);
+  assert.deepEqual(claude, [archive]);
 });

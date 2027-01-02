@@ -7,7 +7,10 @@ import {
   testDirectory,
   testHost,
 } from "../../../../../tests/support/helpers.ts";
-import { sectionPaths } from "../../../../panel/features/settings/settings-layout.ts";
+import {
+  helpText,
+  sectionPaths,
+} from "../../../../panel/features/settings/settings-layout.ts";
 import type { ModelChoice } from "../../../shared/providers/types.ts";
 import { settingAt } from "../../../shared/settings/setting-path.ts";
 import { settingPaths } from "../../../shared/settings/settings-schema.ts";
@@ -170,12 +173,12 @@ test("settings sections have unique IDs and cover every shown value once", () =>
   // a note for its app.
   for (const row of result.sections.flatMap((section) => section.rows)) {
     if (row.kind !== "models" && row.help) {
-      const help = row.help
-        .map((part) => (typeof part === "string" ? part : part.text))
-        .join("");
-
       const { description } = schemaField(result, row.path);
-      assert.ok(description && help.startsWith(description), row.path);
+
+      assert.ok(
+        description && helpText(row.help).startsWith(description),
+        row.path,
+      );
     }
   }
 });
