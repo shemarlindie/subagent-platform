@@ -283,7 +283,7 @@ export async function httpFixture(t: TestContext) {
 
   const checkGlobalCreation = async (transportClient: Client) => {
     const started = await transportClient.callTool({
-      name: "start_task",
+      name: "app_start_task",
       arguments: {
         description: "Global review [input]",
         provider: "fixture",
@@ -302,17 +302,6 @@ export async function httpFixture(t: TestContext) {
 
     assert.equal(task.conversation_id, undefined);
     assert.equal(c.store.get(task.id, "local").conversation_id, undefined);
-
-    assert.deepEqual(panel(started)?.panel_scope, {
-      conversation_id: null,
-      repository: dir,
-      revision: "HEAD",
-    });
-
-    assert.deepEqual(panel(started)?.panel_selection, {
-      task_id: task.id,
-      tab: "chat",
-    });
   };
 
   return {

@@ -1053,13 +1053,16 @@ test("an update wait returns the panel view as of its revision, except for draft
     user<Update>("app_wait_for_updates", args);
 
   try {
-    const t = await parent<Task>("start_task", {
-      provider: "fixture",
-      description: "Write",
-      workspace_strategy: "worktree",
-      repository: repo,
-      conversation_id: "chat",
-    });
+    const t = await parent<Task>(
+      "start_task",
+      {
+        provider: "fixture",
+        description: "Write",
+        workspace_strategy: "worktree",
+        repository: repo,
+      },
+      { conversation: "chat" },
+    );
 
     await until(() => c.drafts.get(t.id)?.text === "Half ");
 

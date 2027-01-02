@@ -152,10 +152,13 @@ test("a Claude session keeps the requested alias through project review", async 
     c,
     "alice",
     "start_task",
-    { ...request, repository: path, conversation_id: "here" },
+    { ...request, repository: path },
     claudeCodeHost,
     "parent",
-    { directory: pathToFileURL(request.repository).href },
+    {
+      conversation: "here",
+      directory: pathToFileURL(request.repository).href,
+    },
   );
 
   const shown = group();

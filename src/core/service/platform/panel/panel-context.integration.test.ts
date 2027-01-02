@@ -403,7 +403,6 @@ test("host correlation honors explicit values and isolates supported tools", () 
   const host = { conversation: "session", directory: "file:///project" };
 
   for (const name of [
-    "start_task",
     "app_start_task",
     "open_subagent_platform",
     "app_get_panel_context",
@@ -438,7 +437,7 @@ test("host correlation honors explicit values and isolates supported tools", () 
   );
 
   assert.equal(
-    withConversation(hints("start_task"), {}, host).host_directory,
+    withConversation(hints("app_start_task"), {}, host).host_directory,
     undefined,
   );
 

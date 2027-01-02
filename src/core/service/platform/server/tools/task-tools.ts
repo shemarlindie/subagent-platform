@@ -35,6 +35,7 @@ import { listTasksTool } from "./task-list-tool.ts";
 /** Only a host that supplies the session project can default the repository. */
 const startInput = (session?: true) =>
   startSchema
+    .omit({ conversation_id: true })
     .extend({
       repository: session
         ? startSchema.shape.repository
@@ -43,7 +44,6 @@ const startInput = (session?: true) =>
               "Omit to use and approve the session project. Pass an absolute path for a subfolder, a linked worktree or another project root. A path never grants access.",
             )
         : startSchema.shape.repository,
-      conversation_id: startSchema.shape.conversation_id.nullable(),
       provider: startSchema.shape.provider.optional(),
       worker_profile: startSchema.shape.worker_profile.unwrap().optional(),
       workspace_strategy: startSchema.shape.workspace_strategy
@@ -54,7 +54,10 @@ const startInput = (session?: true) =>
     // A misnamed field would otherwise start the task without it.
     .strict();
 
-type StartInput = z.infer<ReturnType<typeof startInput>>;
+type StartInput = z.infer<ReturnType<typeof startInput>> & {
+  /** Null, from the panel, starts a task outside any chat. */
+  conversation_id?: string | null;
+};
 
 /** Both start tools apply the host's project rules and the caller's authority. */
 async function startTaskFromTool(
@@ -79,7 +82,6 @@ async function startTaskFromTool(
     await autoRegisterChatProject(c, owner, directory, input.repository);
   }
 
-  // Null opts out of host correlation. Stored tasks use an optional string.
   const start = c.start(
     owner,
     {
@@ -112,14 +114,16 @@ export function agentTaskTools(context: ToolContext) {
       title: "Start task",
       openWorld: true,
       panel: true,
-      conversation: "chat",
       description:
         "Start a background task from the user's full request in description. You won't hear when it finishes unless you call wait_for_tasks before ending your turn. Follow pending_response. For project_access, no task exists yet, so retry once after approval. Use attachments for material the worker wouldn't find on its own.",
       schema: startInput(host.sessionProject).extend({
         attachments: attachmentsSchema,
       }),
-      run: async (a, { directory }) => {
-        const start = await startTaskFromTool(context, authority, directory, a);
+      run: async (a, { conversation, directory }) => {
+        const start = await startTaskFromTool(context, authority, directory, {
+          ...a,
+          conversation_id: conversation,
+        });
 
         if ("review_project" in start) {
           return projectManager(c).requests.open({
@@ -217,6 +221,7 @@ export function taskTools(context: ToolContext) {
       description:
         "User interface only: create a task with the user-selected native permission mode.",
       schema: startInput(host.sessionProject).extend({
+        conversation_id: startSchema.shape.conversation_id.nullable(),
         project_answer: manualAnswer.optional(),
       }),
       run: async ({ project_answer, ...input }, { directory }) => {
