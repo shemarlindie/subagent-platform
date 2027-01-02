@@ -24,6 +24,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
   return {
     rename_task: tool({
       title: "Rename task",
+      additional: true,
       description:
         "Change a task's display title when the user asks. Its branch and folder keep their names.",
       schema: taskId.extend({ title: z.string().trim().min(1).max(200) }),
@@ -35,6 +36,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
     }),
     set_task_pins: tool({
       title: "Change pinned tasks",
+      additional: true,
       description:
         "Pin, move or unpin tasks in the user's task list. Put all the changes in one call, which applies them in turn. First read each pin_position from list_tasks with mode compact, pinned true and scope all, since the user and other chats change the same list. Send only the tasks the user asked to move. The others shift to make room. Archived tasks can't be pinned and come back in skipped.",
       schema: z.strictObject({
@@ -61,6 +63,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
     }),
     set_tasks_read: tool({
       title: "Change read status",
+      additional: true,
       description:
         "Mark tasks read or unread for the user, only when they ask. Reading a task yourself doesn't mark it read. Deleted tasks come back in skipped.",
       schema: z.strictObject({
@@ -115,6 +118,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
     }),
     set_task_speed: tool({
       title: "Change task speed",
+      additional: true,
       description:
         "Set the speed a task uses from its next turn, only when the user asks. Use standard or the ID of one of the model's speeds from list_workers. Faster speeds cost more.",
       schema: taskId.extend({ speed: speedSchema }),
@@ -137,6 +141,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
     }),
     delete_tasks: tool({
       title: "Delete tasks",
+      additional: true,
       destructive: true,
       description:
         "Permanently delete tasks, only when the user asks to delete them. To archive or clean up, use set_tasks_archived. Name the tasks in your reply, then call this. The host asks the user to confirm. If it can't, point them to Delete task in the panel. Set delete_agent_task only if the user also asks to delete the workers' own sessions.",

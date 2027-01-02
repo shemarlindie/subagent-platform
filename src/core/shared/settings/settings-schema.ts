@@ -36,6 +36,8 @@ const settingHelp = {
     "New tasks using this profile follow these instructions.",
 };
 
+export const additionalToolsTitle = "Additional chat tools";
+
 /** The longest custom instructions a worker profile can carry. */
 export const profileInstructionsMaxLength = 4000;
 
@@ -220,6 +222,17 @@ export const sharedSettingsSchema = once(() =>
           ),
         ),
       )
+      .meta({ userOnly: true })
+      .prefault({}),
+    chat: z
+      .strictObject({
+        additional_tools: settingSwitch(
+          true,
+          additionalToolsTitle,
+          "Let agents also rename, pin, and delete tasks, edit queues, check usage, and change speeds, cost limits, and settings. Turn this off to load fewer tools.",
+          ["agent", "mcp", "context", "tokens"],
+        ),
+      })
       .meta({ userOnly: true })
       .prefault({}),
     // How the panel looks. It reads these with every view.

@@ -1,4 +1,5 @@
 import { titleCase } from "../../../core/shared/text.ts";
+import { agentEditableRow } from "./agent-editable.ts";
 import { ProjectSettingRow } from "./project-setting-row.tsx";
 import { SettingsSearchHighlight } from "./search/settings-search-highlight.tsx";
 import type { SettingsSearch } from "./search/settings-search.ts";
@@ -76,6 +77,7 @@ export function SettingsSectionRows({
           <div key={row.path} className="settings-search-row" hidden={!match}>
             <SettingRowView
               row={{ ...row, label: label(row.label) }}
+              agentEditable={agentEditableRow(section, row)}
               loading={loading}
               control={control}
               register={register}

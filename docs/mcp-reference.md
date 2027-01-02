@@ -212,6 +212,9 @@ Use `get_task` to find the workspace. Files may include later edits by others.
 Tools starting with `app_` are app-only. MCP hosts must hide them from the
 model. Authenticated raw service clients are trusted administrators.
 
+Turning off [**Additional chat tools**](panel-guide.md#ask-in-chat) makes the
+tools it covers app-only too. Claude Code's list leaves them out.
+
 Model-visible tools may read settings and change ordinary defaults. The `schema`
 that `get_settings` returns gives field types, available choices, and bounds,
 and marks user-only groups with `userOnly: true`. Changing those, manually

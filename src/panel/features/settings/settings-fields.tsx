@@ -14,6 +14,7 @@ import { FormSwitch } from "../../shared/forms/form-switch.tsx";
 import { descriptionIds } from "../../shared/utils/description-ids.ts";
 import { SandboxSetupButtons } from "../providers/sandbox-setup-buttons.tsx";
 import { workerProfileIconName } from "../tasks/list/worker-profile-icons.ts";
+import { AgentEditableInfo } from "./agent-editable-info.tsx";
 import { SettingsSearchHighlight } from "./search/settings-search-highlight.tsx";
 import {
   helpId,
@@ -33,7 +34,7 @@ export interface SettingsControls {
 
 export const SettingsContext = createContext<{
   /** Opens the section holding a setting path and focuses its field. */
-  show(setting: string): void;
+  show: (setting: string) => void;
   /** The title of the section holding a setting path, for a link's tooltip. */
   sectionOf(setting: string): string | undefined;
   /** The paths of the section rendering a row. Links into it stay plain. */
@@ -86,6 +87,8 @@ export function Help({ id, parts }: { id: string; parts?: HelpPart[] }) {
 
 interface SettingRowProps extends SettingsControls {
   row: Exclude<SettingRow, { kind: "models" }>;
+  /** Says beside the label that agents can change it. */
+  agentEditable?: boolean;
   loading: boolean;
   searchNoteId?: string;
 }
@@ -131,12 +134,13 @@ function RowWarning({ id, row }: { id?: string; row: SettingRowProps["row"] }) {
 /** One setting: label and help beside a select, switch, or budget. */
 export function SettingRowView({
   row,
+  agentEditable,
   control,
   register,
   loading,
   searchNoteId,
 }: SettingRowProps) {
-  const { form } = useContext(SettingsContext);
+  const { form, show } = useContext(SettingsContext);
   const { name, enabledName = name } = rowFieldNames(row);
   const id = `setting-${name}`;
 
@@ -293,7 +297,14 @@ export function SettingRowView({
   return (
     <div className={inline ? "setting-row setting-row-inline" : "setting-row"}>
       <div className="setting-text">
-        {heading}
+        {agentEditable ? (
+          <div className="setting-heading">
+            {heading}
+            <AgentEditableInfo form={form} show={show} />
+          </div>
+        ) : (
+          heading
+        )}
         <Help id={helpId(row.path)} parts={row.help} />
         {warning && <RowWarning id={warningId} row={row} />}
       </div>

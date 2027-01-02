@@ -166,16 +166,16 @@ test("settings sections have unique IDs and cover every shown value once", () =>
     "task.budget.max_cost_usd.amount",
   ]);
 
-  // Agents read the same help in each field's schema description.
+  // Agents read the same help in each field's schema description. A row can add
+  // a note for its app.
   for (const row of result.sections.flatMap((section) => section.rows)) {
     if (row.kind !== "models" && row.help) {
-      assert.equal(
-        schemaField(result, row.path).description,
-        row.help
-          .map((part) => (typeof part === "string" ? part : part.text))
-          .join(""),
-        row.path,
-      );
+      const help = row.help
+        .map((part) => (typeof part === "string" ? part : part.text))
+        .join("");
+
+      const { description } = schemaField(result, row.path);
+      assert.ok(description && help.startsWith(description), row.path);
     }
   }
 });

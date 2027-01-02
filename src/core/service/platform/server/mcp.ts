@@ -42,6 +42,8 @@ export function mcp(
   host: AppHostAdapter,
   htmlPath: string,
 ) {
+  const additionalTools = c.settings.shared(owner).chat.additional_tools;
+
   const server = new McpServer(
     {
       name: "subx",
@@ -51,7 +53,7 @@ export function mcp(
     },
     {
       capabilities: { ...host.capabilities, tools: {} },
-      instructions: serverInstructions,
+      instructions: serverInstructions(additionalTools),
     },
   );
 
@@ -63,7 +65,7 @@ export function mcp(
   for (const [name, d] of Object.entries(tools)) {
     server.registerTool(
       name,
-      toolRegistration(d, host),
+      toolRegistration(d, host, additionalTools),
       (args, ctx: ServerContext) =>
         toolResult(async () => {
           const hints = readHints(host, ctx.mcpReq._meta);

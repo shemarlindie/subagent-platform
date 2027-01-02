@@ -196,12 +196,13 @@ export function agentTaskTools(context: ToolContext) {
     interrupt_task: tool({
       title: "Stop turn",
       description:
-        "Stop the running turn and keep the session and workspace. Steers the turn hasn't taken move to the front of the queue, which stays paused until resume_queue or the next message. send_pending asks for the next turn now with those steers. If the queue stays paused, follow attention in get_task.",
+        "Stop the running turn and keep the session and workspace. Steers the turn hasn't taken move to the front of the queue, which stays paused until it's resumed or gets another message. send_pending asks for the next turn now with those steers. If the queue stays paused, follow attention in get_task.",
       schema: taskId.extend({ send_pending: z.boolean().default(false) }),
       run: (a) => c.interrupt(owner, a.task_id, a.send_pending),
     }),
     update_budget: tool({
       title: "Change cost limit",
+      additional: true,
       destructive: true,
       description:
         "Raise or remove an idle task's cost limit without sending a message or starting a turn. To continue the task too, call send_message afterwards. In your reply, tell the user the previous limit, the amount spent and the new limit from the returned budget. If you removed the limit, also warn that it can't be set again on this task.",

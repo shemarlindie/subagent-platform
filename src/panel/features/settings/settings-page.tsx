@@ -15,6 +15,8 @@ import { BackButton } from "../../shared/components/navigation/back-button.tsx";
 import { PageFrame } from "../../shared/components/navigation/page-frame.tsx";
 import { Notice } from "../../shared/components/notice/notice.tsx";
 import { SearchField } from "../../shared/components/search/search-field.tsx";
+import { AgentEditableInfo } from "./agent-editable-info.tsx";
+import { agentEditableSection } from "./agent-editable.ts";
 import { SettingsSearchContext } from "./search/settings-search-context.ts";
 import { SettingsSearchSummary } from "./search/settings-search-summary.tsx";
 import { settingsSearch } from "./search/settings-search.ts";
@@ -153,7 +155,7 @@ export function SettingsPage() {
     });
 
     const field = element.current?.querySelector<HTMLInputElement>(
-      `#setting-${fieldName(path)}`,
+      `#setting-${fieldName(path)}, #setting-${fieldName(path)}-switch`,
     );
 
     // Disabled amounts cannot take focus; their switch restores editing.
@@ -195,6 +197,9 @@ export function SettingsPage() {
       return {
         id: section.id,
         title: section.title,
+        titleInfo: agentEditableSection(section) && (
+          <AgentEditableInfo section={section} form={form} show={reveal} />
+        ),
         group: section.group,
         hidden: !loading && matches.length === 0,
         matches: matches.length,

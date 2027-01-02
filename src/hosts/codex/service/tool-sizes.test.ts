@@ -7,11 +7,18 @@ import { onTestFinished, test } from "vitest";
 import type { Control } from "../../../core/service/features/tasks/runtime/control.ts";
 import { serverInstructions } from "../../../core/service/platform/host/instructions.ts";
 import { mcp } from "../../../core/service/platform/server/mcp.ts";
+import { settingsDefaults } from "../../../core/shared/settings/settings-schema.ts";
 import { codexHost } from "./host.ts";
+
+const instructions = serverInstructions(true);
 
 /** The tools Codex offers the model, as it receives them. */
 async function agentTools() {
-  const server = mcp({} as Control, "alice", codexHost, "app.html");
+  const control = {
+    settings: { shared: () => settingsDefaults("claude") },
+  } as unknown as Control;
+
+  const server = mcp(control, "alice", codexHost, "app.html");
   const [near, far] = InMemoryTransport.createLinkedPair();
   await server.connect(far);
   const client = new Client({ name: "test", version: "1" });
@@ -40,9 +47,14 @@ test("agent tools stay well under Codex's size limits", async () => {
   const limit = (name: string, size: number, max: number) =>
     assert.ok(size <= max, `${name}: ${size} bytes, over our ${max}`);
 
-  limit("instructions", bytes(serverInstructions), 500);
-  const [firstLine = ""] = serverInstructions.split("\n");
-  limit("first line", bytes(firstLine), 250);
+  const reduced = serverInstructions(false);
+  limit("instructions", bytes(instructions), 500);
+  limit("instructions without additional tools", bytes(reduced), 560);
+
+  for (const text of [instructions, reduced]) {
+    const [firstLine = ""] = text.split("\n");
+    limit("first line", bytes(firstLine), 250);
+  }
 
   const tools = await agentTools();
   assert.ok(tools.some(({ name }) => name === codexHost.panel.name));
@@ -55,7 +67,7 @@ test("agent tools stay well under Codex's size limits", async () => {
         JSON.stringify({
           type: "namespace",
           name: "mcp__subx",
-          description: serverInstructions,
+          description: instructions,
           tools: [
             { type: "function", name, description, strict: false, parameters },
           ],

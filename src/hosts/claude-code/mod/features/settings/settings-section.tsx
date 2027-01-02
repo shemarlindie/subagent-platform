@@ -1,4 +1,5 @@
 import { projectSetting } from "../../../../../panel/features/projects/approval-settings.ts";
+import { agentEditableRow } from "../../../../../panel/features/settings/agent-editable.ts";
 import type { SettingsSearch } from "../../../../../panel/features/settings/search/settings-search.ts";
 import {
   differs,
@@ -86,6 +87,7 @@ export function SettingsSectionView({
           <SettingRowView
             row={row}
             form={form}
+            agentEditable={agentEditableRow(section, row)}
             explanation={search.rowMatch(section, row)?.explanation}
           />
         ),

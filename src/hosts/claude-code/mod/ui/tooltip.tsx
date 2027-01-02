@@ -7,6 +7,8 @@ type TooltipProps = {
   /** Identifies the tooltip among its siblings and across drawings. */
   id: string;
   text: string;
+  /** Opens toward the right, for a small control near the left edge. */
+  align?: "start";
   /** The control it describes. */
   children: RenderChildren;
 };
@@ -24,12 +26,12 @@ const SOFTEN = "rgba(154, 154, 154, 0.283)";
 const BACKING = "#a0a0a0";
 
 /**
- * Describes a control while the pointer is on it. It opens below, toward the
- * left, and covers what's there without moving it. The pane clips it, so the
- * control needs room on those sides. Only Desktop draws it. VS Code and mobile
- * already show an icon button's label.
+ * Describes a control while the pointer is on it. It opens below, normally
+ * toward the left, and covers what's there without moving it. The pane clips
+ * it, so the control needs room on those sides. Only Desktop draws it. VS Code
+ * and mobile already show an icon button's label.
  */
-export function Tooltip({ id, text, children }: TooltipProps) {
+export function Tooltip({ id, text, align, children }: TooltipProps) {
   if (view().surface !== "desktop") return <Box>{children}</Box>;
 
   return (
@@ -37,8 +39,7 @@ export function Tooltip({ id, text, children }: TooltipProps) {
       {children}
       <Box
         position="absolute"
-        top={1.75}
-        right={0}
+        {...(align ? { top: 1.15, left: 0 } : { top: 1.75, right: 0 })}
         display="none"
         hover={{ display: "flex" }}
         overflow="hidden"

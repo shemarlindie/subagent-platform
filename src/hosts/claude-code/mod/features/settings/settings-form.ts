@@ -1,3 +1,4 @@
+import { ADDITIONAL_TOOLS } from "../../../../../panel/features/settings/agent-editable.ts";
 import {
   editCount,
   editedSections,
@@ -18,21 +19,22 @@ import {
 import type { Panel } from "../../runtime/panel.ts";
 import { view } from "../../ui/view.ts";
 
-/** Automatic chat project registration is a Codex setting. */
+/** The sections as they apply in Claude Code. */
 function paneSections(sections: SettingSection[]) {
-  return sections.map((section) =>
-    section.id === "approvals"
-      ? {
-          ...section,
-          title: "Approvals",
-          rows: section.rows.filter(
-            (row) =>
-              row.kind === "models" ||
-              row.path !== "projects.auto_register_chat",
-          ),
-        }
-      : section,
-  );
+  return sections.map((section) => ({
+    ...section,
+    rows: section.rows.flatMap((row): SettingSection["rows"] => {
+      if (row.kind === "models") return [row];
+      // Automatic chat project registration is a Codex setting.
+      if (row.path === "projects.auto_register_chat") return [];
+      if (row.path !== ADDITIONAL_TOOLS) return [row];
+
+      // Each chat loads its own tools, so the note on restarting changes.
+      return [
+        { ...row, help: row.help?.with(-1, " Changes apply to new chats.") },
+      ];
+    }),
+  }));
 }
 
 /** The opening and last saved values, which edits count from. */
@@ -40,6 +42,8 @@ const SAVED = "page:saved";
 /** Whether a save found errors, which then show beside their fields. */
 const CHECKED = "page:checked";
 export const DISCARDING = "page:discarding";
+/** The open settings page. */
+export const OPEN = "page:settings:open";
 
 /** The open document, and its form as edited and as last saved. */
 function formValues({

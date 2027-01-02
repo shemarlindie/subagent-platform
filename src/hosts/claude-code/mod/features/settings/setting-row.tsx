@@ -9,18 +9,21 @@ import { Failure, Help, Warning } from "../../ui/feedback.tsx";
 import { Field } from "../../ui/field.tsx";
 import { Labeled } from "../../ui/labeled.tsx";
 import { Switch } from "../../ui/switch.tsx";
+import { AgentEditableInfo } from "./agent-editable-info.tsx";
 import { SandboxSetupButtons } from "./sandbox-setup.tsx";
 import type { SettingsForm } from "./settings-form.ts";
 
 type SettingRowProps = {
   row: Exclude<SettingRow, { kind: "models" }>;
   form: SettingsForm;
+  /** Says beside the label that agents can change it. */
+  agentEditable?: boolean;
   /** Why a search found the setting, when its label doesn't say. */
   explanation?: string | undefined;
 };
 
 /** A setting's control: a menu, a field, a switch, or a limit's two parts. */
-function Control({ row, form }: SettingRowProps) {
+function Control({ row, form, agentEditable }: SettingRowProps) {
   const { name, enabledName = name } = rowFieldNames(row);
   const value = form.form[name] ?? "";
   const on = form.form[enabledName] === "true";
@@ -30,6 +33,11 @@ function Control({ row, form }: SettingRowProps) {
     return (
       <Choice
         label={row.label}
+        info={
+          agentEditable && (
+            <AgentEditableInfo id={`agent-editable-${name}`} form={form} />
+          )
+        }
         help={help}
         value={value}
         options={row.options}

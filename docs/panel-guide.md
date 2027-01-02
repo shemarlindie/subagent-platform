@@ -37,6 +37,11 @@ in a Claude Code or Codex chat:
 | Change speed or cost limit | "Raise the limit to $5."                                                     |
 | Change default settings    | "Use worktrees by default."                                                  |
 
+To load fewer tools in your chats, turn off **Settings** > **Chat and
+approvals** > **Additional chat tools**. Agents can still start, follow, steer,
+stop, find, and archive tasks. The change applies to new chats. In Codex,
+restart the app first.
+
 Checking on tasks, finding them, and asking about past usage cover work started
 in that chat. To include everything, ask about all your projects.
 

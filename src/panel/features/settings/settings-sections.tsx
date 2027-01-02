@@ -10,6 +10,8 @@ import { SettingsGroupSwitch } from "./settings-group-switch.tsx";
 export interface SettingsSectionView {
   id: string;
   title: string;
+  /** Shown beside the title, above the section. */
+  titleInfo?: ReactNode;
   group?: string;
   edits?: number;
   hidden?: boolean;
@@ -197,12 +199,12 @@ export function SettingsSections({
                   onValueChange={onValueChange}
                 />
               ) : null}
-              <h2
-                id={`settings-result-${section.id}`}
-                className="settings-section-tab-heading"
-              >
-                <SettingsSearchHighlight text={section.title} />
-              </h2>
+              <div className="settings-section-tab-heading">
+                <h2 id={`settings-result-${section.id}`}>
+                  <SettingsSearchHighlight text={section.title} />
+                </h2>
+                {section.titleInfo}
+              </div>
               {section.content}
             </div>
           </Tabs.Panel>
