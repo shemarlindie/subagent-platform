@@ -101,6 +101,7 @@ export function agentUsageTools(context: ToolContext) {
   return {
     get_usage: tool({
       title: "Check usage",
+      additional: true,
       readOnly: true,
       description:
         "Read plan limits or task history. Never report missing figures as zero.\nlimits: what the workers' accounts have used and left, including use outside these tasks. For this chat's own plan, use the app's usage tool if it has one. stale figures are from read_at.\nhistory: turns, runtime, and cost of delegated tasks, including archived ones. There are no token counts. summed_runtime_ms adds up turns that can overlap. Only Claude reports cost_usd, an estimate, so don't compare workers by cost. Mention gaps, the turns missing a figure.",

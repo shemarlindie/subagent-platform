@@ -104,7 +104,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
 
     assert.equal(client.getServerVersion()?.name, "subx");
 
-    assert.equal(client.getInstructions(), serverInstructions);
+    assert.equal(client.getInstructions(), serverInstructions(true));
 
     assert.deepEqual(
       client.getServerCapabilities()?.experimental?.[
@@ -500,7 +500,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       undefined,
     );
 
-    assert.equal(stdio.getInstructions(), serverInstructions);
+    assert.equal(stdio.getInstructions(), serverInstructions(true));
     const stdioTools = await stdio.listTools();
 
     // The SDKs emit different JSON Schema draft identifiers for the same contract.

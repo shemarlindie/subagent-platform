@@ -222,6 +222,17 @@ export const sharedSettingsSchema = once(() =>
       )
       .meta({ userOnly: true })
       .prefault({}),
+    chat: z
+      .strictObject({
+        additional_tools: settingSwitch(
+          true,
+          "Additional chat tools",
+          "Let agents also rename, pin, and delete tasks, edit queues, check usage, and change speeds, cost limits, and settings. Turn this off to load fewer tools.",
+          ["agent", "mcp", "context", "tokens"],
+        ),
+      })
+      .meta({ userOnly: true })
+      .prefault({}),
     // How the panel looks. It reads these with every view.
     panel: panelSchema,
   }),

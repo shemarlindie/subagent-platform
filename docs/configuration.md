@@ -112,7 +112,8 @@ default provider, new tasks use the first one that's on.
 
 Agents can read settings with `get_settings` and change `task` and `models`
 defaults with `update_settings`. Only you can change permission and approval
-defaults, projects, custom instructions, and provider settings.
+defaults, projects, custom instructions, provider settings, and
+[which chat tools agents get](panel-guide.md#ask-in-chat).
 
 ### Provider selection
 

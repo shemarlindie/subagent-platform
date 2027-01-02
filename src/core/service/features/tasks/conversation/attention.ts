@@ -41,7 +41,7 @@ type Attention = {
 export const snippet = (text: string) => replyExcerpt(text, 200);
 
 const FOLLOW_RESPONSE = "Follow pending_response from get_task.";
-const RESUME = "Ask the user whether to go on, then use resume_queue.";
+const RESUME = "Ask the user whether to go on, then resume the queue.";
 
 /** How to release a task that a message can't move on. */
 function heldStep(
@@ -65,7 +65,7 @@ function heldStep(
   return {
     next_step:
       task.error_code === "execution_lost"
-        ? "Ask the user to check that no command is still running and whether to retry, which could run one twice. Then use resume_queue."
+        ? "Ask the user to check that no command is still running and whether to retry, which could run one twice. Then resume the queue."
         : RESUME,
   };
 }
@@ -122,7 +122,7 @@ export function waitingOn(
       next_step:
         isBudgetFailure(task.error_code) &&
         task.budget_raised_for_turn !== task.turn
-          ? "Ask the user whether to raise or remove the cost limit, then call update_budget and send_message."
+          ? "Ask the user whether to raise or remove the cost limit. Once it changes, use send_message."
           : "Use send_message to continue.",
       ...held,
     };

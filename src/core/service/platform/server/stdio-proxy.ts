@@ -28,6 +28,7 @@ import {
   type ToolReply,
 } from "../../../shared/panel/tool-reply.ts";
 import { MAX_UPDATE_WAIT_MS } from "../../../shared/tasks/conversation/drafts.ts";
+import { savedAdditionalTools } from "../../features/settings/additional-tools.ts";
 import { MAX_MESSAGE_WAIT_SECONDS } from "../../features/tasks/conversation/message-poll.ts";
 import type { TaskChanges } from "../../features/tasks/conversation/task-wait.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
@@ -49,6 +50,7 @@ import { linuxArguments, linuxDirectoryHint } from "../wsl/incoming-paths.ts";
 import { productGlyphIcons } from "./product-glyph.ts";
 import {
   definitions,
+  offeredToAgents,
   toolError,
   toolRegistration,
   toolStructuredContent,
@@ -227,8 +229,10 @@ export function runStdioProxy({
 }: StdioProxyOptions) {
   const service = serviceClient(connect);
 
+  const owner = "local";
+
   // Definitions supply schemas only; the proxy forwards calls to the service.
-  const tools = definitions({} as Control, "local", host);
+  const tools = definitions({} as Control, owner, host);
 
   const hintsFor = (meta?: Record<string, unknown>) => {
     const hints = readHints(host, meta);
@@ -307,6 +311,7 @@ export function runStdioProxy({
 
   // The host chooses the protocol version with its first message.
   const createServer = async () => {
+    const additionalTools = savedAdditionalTools(owner);
     const waits = new InMemoryTaskStore();
     const tasks = host.continuesFromTasks && new TasksExtension(waits);
 
@@ -318,7 +323,7 @@ export function runStdioProxy({
         icons: productGlyphIcons,
       },
       {
-        instructions: serverInstructions,
+        instructions: serverInstructions(additionalTools),
         capabilities: host.capabilities,
         extensions: tasks ? [tasks] : [],
         requestState: decisions,
@@ -329,12 +334,12 @@ export function runStdioProxy({
 
     for (const [tool, d] of Object.entries(tools)) {
       if (extended.has(tool)) continue;
-      // Only an embedded panel needs the user's tools.
-      if (!host.panel && d.userOnly) continue;
+      // Only an embedded panel needs the tools agents don't get.
+      if (!host.panel && !offeredToAgents(d, additionalTools)) continue;
 
       server.registerTool(
         tool,
-        toolRegistration(d, host),
+        toolRegistration(d, host, additionalTools),
         async (args, ctx: ServerContext) => {
           const { mcpReq } = ctx;
 

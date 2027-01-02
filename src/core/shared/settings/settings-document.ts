@@ -135,7 +135,7 @@ export function settingsSections(
     values,
   );
 
-  const userOnly = "Only you can change these settings.";
+  const additionalTools = described("chat.additional_tools");
 
   return [
     {
@@ -193,9 +193,7 @@ export function settingsSections(
         id,
         title: metadata.displayName,
         group: "Providers",
-        help: [
-          `${userOnly} Session restrictions apply with every permission choice.`,
-        ],
+        help: ["Session restrictions apply with every permission choice."],
         ...(policy?.policy.managed
           ? {
               policyGroups: [
@@ -236,8 +234,7 @@ export function settingsSections(
     }),
     {
       id: "approvals",
-      title: "Approvals and projects",
-      help: [userOnly],
+      title: "Chat and approvals",
       rows: (
         [
           {
@@ -246,6 +243,15 @@ export function settingsSections(
             options: options({ user: "User", parent_agent: "Parent agent" }),
           },
           { kind: "switch", ...described("projects.auto_register_chat") },
+          {
+            kind: "switch",
+            ...additionalTools,
+            // Codex reuses a loaded tool list in new chats.
+            help: [
+              ...(additionalTools.help ?? []),
+              " Changes take effect after a restart.",
+            ],
+          },
         ] satisfies SettingRow[]
       ).map(applyPolicy),
     },

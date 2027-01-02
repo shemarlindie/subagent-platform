@@ -18,21 +18,22 @@ import {
 import type { Panel } from "../../runtime/panel.ts";
 import { view } from "../../ui/view.ts";
 
-/** Automatic chat project registration is a Codex setting. */
+/** The sections as they apply in Claude Code. */
 function paneSections(sections: SettingSection[]) {
-  return sections.map((section) =>
-    section.id === "approvals"
-      ? {
-          ...section,
-          title: "Approvals",
-          rows: section.rows.filter(
-            (row) =>
-              row.kind === "models" ||
-              row.path !== "projects.auto_register_chat",
-          ),
-        }
-      : section,
-  );
+  return sections.map((section) => ({
+    ...section,
+    rows: section.rows.flatMap((row): SettingSection["rows"] => {
+      if (row.kind === "models") return [row];
+      // Automatic chat project registration is a Codex setting.
+      if (row.path === "projects.auto_register_chat") return [];
+      if (row.path !== "chat.additional_tools") return [row];
+
+      // Each chat loads its own tools, so the note on restarting changes.
+      return [
+        { ...row, help: row.help?.with(-1, " Changes apply to new chats.") },
+      ];
+    }),
+  }));
 }
 
 /** The opening and last saved values, which edits count from. */

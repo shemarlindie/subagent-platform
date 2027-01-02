@@ -13,13 +13,20 @@ import { pathToFileURL } from "node:url";
 
 import { expect, test, vi, type TestContext } from "vitest";
 
+import { Settings } from "../../../src/core/service/features/settings/settings.ts";
+import { openDatabase } from "../../../src/core/service/platform/database/database.ts";
 import {
   challengeHeader,
   healthProof,
 } from "../../../src/core/service/platform/service/health-proof.ts";
 import { serviceIdentity } from "../../../src/core/service/platform/service/identity.ts";
 import { isProcessRunning } from "../../../src/core/service/platform/service/process-info.ts";
-import { listenOnFreePort, testDirectory } from "../../support/helpers.ts";
+import { databasePath } from "../../../src/core/service/platform/service/runtime.ts";
+import {
+  listenOnFreePort,
+  testDirectory,
+  testHost,
+} from "../../support/helpers.ts";
 import { freePort, stopService } from "../../support/service.ts";
 import { proxy, proxyTransport } from "../../support/stdio.ts";
 
@@ -523,3 +530,46 @@ test.runIf(process.platform === "win32").for([
     await assert.rejects(readFile(join(data, "service.log")));
   },
 );
+
+test("turning off additional chat tools hides them from agents before the service is ready", async (t) => {
+  const service = await stubService(t, (req, res) =>
+    answerHealth(req, res, false),
+  );
+
+  const database = openDatabase(databasePath(service.data));
+  t.onTestFinished(() => database.close());
+
+  new Settings(database, () => ["claude"]).update(
+    "local",
+    { set: { chat: { additional_tools: false } } },
+    testHost,
+  );
+
+  const visibility = async (entry: string) => {
+    const { client } = await proxy(
+      t,
+      service,
+      { SUBAGENT_PLATFORM_TOKEN: token },
+      entry,
+    );
+
+    const { tools } = await client.listTools();
+
+    return tools
+      .filter(({ name }) =>
+        ["rename_task", "set_tasks_archived"].includes(name),
+      )
+      .map(({ name, _meta }) => [name, _meta?.ui]);
+  };
+
+  const [codex, claude] = await Promise.all([
+    visibility("dist/stdio.js"),
+    visibility("dist/claude-code-stdio.js"),
+  ]);
+
+  const archive = ["set_tasks_archived", { visibility: ["model", "app"] }];
+
+  // The Codex panel still calls it. Claude Code's pane has its own route.
+  assert.deepEqual(codex, [["rename_task", { visibility: ["app"] }], archive]);
+  assert.deepEqual(claude, [archive]);
+});

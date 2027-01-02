@@ -26,8 +26,16 @@ export function definitions(
   return tools;
 }
 
+/** Whether agents can use a tool. The panel can use them all. */
+export const offeredToAgents = (d: AnyTool, additionalTools: boolean) =>
+  !d.userOnly && (additionalTools || !d.additional);
+
 /** A task tool's MCP registration, shared by the HTTP and stdio servers. */
-export function toolRegistration(d: AnyTool, host: HostAdapter) {
+export function toolRegistration(
+  d: AnyTool,
+  host: HostAdapter,
+  additionalTools: boolean,
+) {
   const panel = d.panel ? host.panel : undefined;
 
   return {
@@ -44,9 +52,9 @@ export function toolRegistration(d: AnyTool, host: HostAdapter) {
     },
     _meta: {
       ui: {
-        visibility: d.userOnly
-          ? (["app"] as const)
-          : (["model", "app"] as const),
+        visibility: offeredToAgents(d, additionalTools)
+          ? (["model", "app"] as const)
+          : (["app"] as const),
         ...(panel ? { resourceUri: panel.uri } : {}),
       },
     },

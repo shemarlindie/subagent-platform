@@ -8,6 +8,7 @@ export function agentActivityTools({ c, owner }: ToolContext) {
   return {
     list_events: tool({
       title: "Read task activity",
+      additional: true,
       readOnly: true,
       description:
         "Read the full ordered execution log after an optional cursor: tool calls, worker messages and lifecycle events. For the conversation, use list_messages.",
