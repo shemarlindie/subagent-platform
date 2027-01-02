@@ -114,7 +114,7 @@ export function agentTaskTools(context: ToolContext) {
       panel: true,
       conversation: "chat",
       description:
-        "Start a background task from the user's full request in description. Follow pending_response. For project_access, no task exists. Retry once after approval. If a task ID exists, keep it and do not start it again. Use attachments for material the worker wouldn't find on its own. To show an existing task, open the panel with its task_id instead of starting another.",
+        "Start a background task from the user's full request in description. You won't hear when it finishes unless you call wait_for_tasks before ending your turn. Follow pending_response. For project_access, no task exists yet, so retry once after approval. Use attachments for material the worker wouldn't find on its own.",
       schema: startInput(host.sessionProject).extend({
         attachments: attachmentsSchema,
       }),
@@ -140,7 +140,7 @@ export function agentTaskTools(context: ToolContext) {
       title: "Get task details",
       readOnly: true,
       description:
-        "Read a task's full state: status, turn (the number of turns started), pending input, draft (the message being written), pending steers not yet taken, queue (messages waiting for their own turn, and whether an interrupt paused it), plan (the worker's latest steps and their status, with stale when a later message reached the worker), branch for worktree tasks and an excerpt of the latest reply. Use list_messages to read full replies. Change the queue with edit_queued_message, move_queued_message (to do one first), remove_queued_messages (also to clear it), restore_queued_messages, steer_queued_message (to send one now) and resume_queue. attention says why the task can't go on and what to do next, and changes lists the files the latest turn edited.",
+        "Read a task's full state, including its plan, queue, and changed files. attention says why it can't go on and what to do next. Read replies with list_messages.",
       schema: taskId,
       run: (a) => {
         const t = c.store.get(a.task_id, owner);

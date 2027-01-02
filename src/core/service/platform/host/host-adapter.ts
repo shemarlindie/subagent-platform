@@ -57,7 +57,6 @@ export interface HostAdapter {
   continuesFromTasks?: true;
   /** MCP server capabilities beyond tools. */
   capabilities: Pick<ServerCapabilities, "experimental">;
-  instructions: string;
   /** Reads the hints from a request's metadata. Callers use `readHints`. */
   hints(meta: Record<string, unknown> | undefined): HostHints;
   /** The panel as an MCP App. A host whose plugin draws its own has none. */

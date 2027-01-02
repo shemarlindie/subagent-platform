@@ -244,11 +244,15 @@ the caller and returns the saved path. See
 
 ## Parent delegation protocol
 
-Server instructions give the delegation workflow. The `wait_for_tasks`
-description covers waiting, and the `list_messages` description carries the
-[supervision protocol](../src/core/shared/tasks/conversation/parent-protocol.ts)
-on decisions and completion.
+Server instructions say what the server does and when to bring up delegated
+work. Tool descriptions own each tool's contract, and the delegation skill
+covers the judgment calls they leave to the agent.
 
-Tool descriptions own each tool's contract, because hosts can drop server
-instructions. The delegation skill covers the judgment calls the tools leave to
-the agent and defers to the tool descriptions.
+Keep the overview in the first line of the instructions. Codex shows a model
+only that line, up to 250 characters, until it searches for our tools.
+
+Keep the instructions and descriptions short. Codex repeats the instructions on
+every tool, cuts them and each description at 1,000 bytes, and hides tools
+without an error when one is over 8,000 bytes or plugin tools total more than
+64,000. These limits cover plugins in the Agent Plugins format, like ours, and
+those plugins share the total, so leave room. A test holds ours to lower limits.

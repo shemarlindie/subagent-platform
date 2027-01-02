@@ -145,7 +145,9 @@ it can't. Stopping it early can leave files under `sessions` or
 `archived_sessions` in the Codex home.
 
 Read the [release notes](https://github.com/openai/codex/releases) for every
-version since the qualified one, and handle changes that affect tasks.
+version since the qualified one, and handle changes that affect tasks. Check
+that Codex's [tool size limits](mcp-reference.md#parent-delegation-protocol)
+haven't changed.
 
 When a newer candidate passes, set `qualified` in
 `src/providers/codex/service/configuration/executable.ts` to its version.

@@ -32,6 +32,7 @@ import { MAX_MESSAGE_WAIT_SECONDS } from "../../features/tasks/conversation/mess
 import type { TaskChanges } from "../../features/tasks/conversation/task-wait.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
 import { readHints, type HostAdapter } from "../host/host-adapter.ts";
+import { serverInstructions } from "../host/instructions.ts";
 import { delegationPanel } from "../panel/panel.ts";
 import { connectService } from "../service/launcher.ts";
 import { packagePath, packageVersion } from "../service/runtime.ts";
@@ -295,9 +296,14 @@ export function runStdioProxy({
     const tasks = host.continuesFromTasks && new TasksExtension(waits);
 
     const server = new McpServer(
-      { name, version: packageVersion, icons: productGlyphIcons },
       {
-        instructions: host.instructions,
+        name,
+        title: "Subagent Platform",
+        version: packageVersion,
+        icons: productGlyphIcons,
+      },
+      {
+        instructions: serverInstructions,
         capabilities: host.capabilities,
         extensions: tasks ? [tasks] : [],
         requestState: decisions,

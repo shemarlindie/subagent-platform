@@ -7,6 +7,7 @@ import {
 import { toolFailure } from "../../../shared/panel/tool-reply.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
 import { readHints, type AppHostAdapter } from "../host/host-adapter.ts";
+import { serverInstructions } from "../host/instructions.ts";
 import { panelTaskList, resolvePanelContext } from "../panel/panel-context.ts";
 import { delegationPanel } from "../panel/panel.ts";
 import { packageVersion } from "../service/runtime.ts";
@@ -41,12 +42,13 @@ export function mcp(
   const server = new McpServer(
     {
       name: "subx",
+      title: "Subagent Platform",
       version: packageVersion,
       icons: productGlyphIcons,
     },
     {
       capabilities: { ...host.capabilities, tools: {} },
-      instructions: host.instructions,
+      instructions: serverInstructions,
     },
   );
 

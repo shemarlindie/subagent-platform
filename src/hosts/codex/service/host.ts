@@ -5,7 +5,6 @@ import type {
 import { z } from "zod";
 
 import type { AppHostAdapter } from "../../../core/service/platform/host/host-adapter.ts";
-import { serverInstructions } from "../../../core/service/platform/host/instructions.ts";
 import {
   tool,
   type AnyTool,
@@ -28,10 +27,6 @@ export const codexHost: AppHostAdapter = {
   defaultProvider: "claude",
   // Opts in to sandbox metadata, verified in the public rust-v0.180.0 source.
   capabilities: { experimental: { "codex/sandbox-state-meta": {} } },
-  instructions: serverInstructions(
-    "Build with Claude and Codex together. Delegate work to Claude from Codex.",
-    `Reopen its panel with ${panelTool}(task_id), never another start_task.`,
-  ),
   hints(meta) {
     const state = meta?.["codex/sandbox-state-meta"] as
       { sandboxCwd?: unknown } | undefined;

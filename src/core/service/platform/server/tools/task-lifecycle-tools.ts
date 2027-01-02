@@ -127,7 +127,7 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
     set_tasks_archived: tool({
       title: "Change archive status",
       description:
-        "Archive or restore tasks. If the user means one task and several match, ask which. Archiving skips tasks with pending work. Set stop only when the user asks to stop that work. Otherwise, say why any tasks were skipped and end by asking whether to stop and archive them. Tell the user which messages a stop removed. restore_queued_messages puts them back. sessions covers only the worker's own session. A task listed there as failed was still archived or restored, and a call with only its ID retries the session. Later cleanup can remove worktrees without uncommitted changes. Branches stay.",
+        "Archive or restore tasks. Tasks with pending work are skipped. Set stop only when the user asks to stop that work. Otherwise, say why any were skipped and ask whether to stop and archive them. Tell the user which messages a stop removed. restore_queued_messages puts them back. To retry a session listed as failed, call again with only its ID.",
       schema: z.strictObject({
         task_ids: taskIds,
         archived: z.boolean(),
