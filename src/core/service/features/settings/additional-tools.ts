@@ -9,21 +9,17 @@ import { databasePath } from "../../platform/service/runtime.ts";
  */
 export function savedAdditionalTools(owner: string) {
   try {
-    const client = new DatabaseSync(databasePath(dataDirectory()), {
+    using database = new DatabaseSync(databasePath(dataDirectory()), {
       readOnly: true,
     });
 
-    try {
-      const saved = client
-        .prepare(
-          "SELECT body ->> '$.chat.additional_tools' AS enabled FROM user_settings WHERE owner = ?",
-        )
-        .get(owner);
+    const saved = database
+      .prepare(
+        "SELECT body ->> '$.chat.additional_tools' AS enabled FROM user_settings WHERE owner = ?",
+      )
+      .get(owner);
 
-      return saved?.enabled !== 0;
-    } finally {
-      client.close();
-    }
+    return saved?.enabled !== 0;
   } catch {
     // A new install has no database yet.
     return true;
