@@ -148,7 +148,7 @@ export async function openPane($: Engine, on: On) {
 
   async function respond(name: string, args: Record<string, unknown>) {
     switch (name) {
-      case "get_panel_context":
+      case "app_get_panel_context":
         return { panel_scope: { conversation_id: thread, repository } };
       case "list_workers":
         return [];

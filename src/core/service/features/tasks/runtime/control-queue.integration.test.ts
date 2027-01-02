@@ -778,8 +778,8 @@ test("archiving with stop ends the turn and discards waiting messages, without r
   await callTool(
     c,
     "alice",
-    "restore_queued_messages",
-    { task_id: t.id, messages: [queued] },
+    "remove_queued_messages",
+    { task_id: t.id, restore: [queued] },
     testHost,
   );
 

@@ -239,7 +239,7 @@ export async function httpFixture(t: TestContext) {
     for (const task_id of ["unscoped", "other-thread", "other-project"]) {
       const task = c.store.get(task_id, "local");
 
-      for (const name of ["open_subagent_platform", "get_panel_context"]) {
+      for (const name of ["open_subagent_platform", "app_get_panel_context"]) {
         const selected = await transportClient.callTool({
           name,
           arguments: { task_id },
@@ -253,7 +253,7 @@ export async function httpFixture(t: TestContext) {
         );
 
         const context =
-          name === "get_panel_context"
+          name === "app_get_panel_context"
             ? (panel(selected)?.result as any)
             : selected.structuredContent;
 

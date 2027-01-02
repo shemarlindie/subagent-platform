@@ -19,6 +19,8 @@ The service resolves context in this order:
 - An explicitly selected owned task supplies its own scope. Conflicting
   repository, revision or conversation arguments cause an error.
 - `conversation_id: null` bypasses host correlation and means all chats.
+- `list_tasks`, `get_usage` and `wait_for_tasks` read the chat only from the
+  host. The first two take a `scope` of `chat` (default), `project` or `all`.
 - Global launches ignore chat and directory context.
 
 ## Codex

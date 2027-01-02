@@ -6,6 +6,7 @@ import {
 } from "../../../../shared/tasks/failure.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import { requestText } from "../../../../shared/tasks/pending-work.ts";
+import { uncertainMessage } from "../../../../shared/tasks/queue-state.ts";
 import {
   replyFrom,
   type ReplyExcerpt,
@@ -14,7 +15,6 @@ import { stopped } from "../../../../shared/tasks/task-status.ts";
 import { blockedOnUser } from "../../../../shared/tasks/wrap-up.ts";
 import type { Control } from "../runtime/control.ts";
 import { followUpHeld } from "../runtime/send-acceptance.ts";
-import { uncertainSteer } from "../runtime/steer-delivery.ts";
 import { compactTasks } from "../storage/task-pages.ts";
 import type { TaskFilters } from "../storage/task-rows.ts";
 
@@ -47,12 +47,12 @@ const RESUME = "Ask the user whether to go on, then use resume_queue.";
 function heldStep(
   task: Task,
 ): Pick<Attention, "next_step" | "held_message"> | undefined {
-  const uncertain = uncertainSteer(task);
+  const uncertain = uncertainMessage(task.queue);
 
   if (uncertain) {
     return {
       next_step:
-        "The worker may already have received held_message, so sending it again could do the work twice. Ask the user whether to send it again or drop it, then use resolve_steer_delivery.",
+        "The worker may already have received held_message, so sending it again could do the work twice. Ask the user to choose in the Delegated Work panel whether to send it again.",
       held_message: {
         message_id: uncertain.id,
         message: snippet(uncertain.message),

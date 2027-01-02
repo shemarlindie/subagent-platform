@@ -531,7 +531,7 @@ export class Controller {
 
     if (this.stale(version)) return false;
 
-    const context = await this.tool<PanelData>("get_panel_context", {
+    const context = await this.tool<PanelData>("app_get_panel_context", {
       conversation_id: conversation ?? null,
     });
 
@@ -615,7 +615,7 @@ export class Controller {
     if (this.state.conversation && removedProjects) {
       const { scopeVersion, projectCandidate: candidate } = this.state;
 
-      const context = await this.tool<PanelData>("get_panel_context", {
+      const context = await this.tool<PanelData>("app_get_panel_context", {
         conversation_id: this.state.conversation,
       });
 

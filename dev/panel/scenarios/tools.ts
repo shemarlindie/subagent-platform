@@ -323,7 +323,7 @@ export function previewTool(
       return openPanel(args, options);
     case "app_open_subagent_platform_global":
       return openPanel({ conversation_id: null }, options);
-    case "get_panel_context":
+    case "app_get_panel_context":
       return panelContext(args, options);
     case "app_record_timing":
     case "get_usage":

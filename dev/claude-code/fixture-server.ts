@@ -95,7 +95,7 @@ async function result(name: string, args: Record<string, unknown>) {
   }
 
   // Only the launch request selects a task. Later scope changes belong to the pane.
-  if (name === "get_panel_context" && args.conversation_id) {
+  if (name === "app_get_panel_context" && args.conversation_id) {
     if (opening && task) {
       args = { task_id: task };
     } else if (opening && host.launch === "global") {

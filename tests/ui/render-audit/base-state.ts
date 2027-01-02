@@ -213,7 +213,6 @@ function serveActions(transport: FakeTransport) {
     app_send_message: queueTool("app_send_message"),
     move_queued_message: queueTool("move_queued_message"),
     remove_queued_messages: queueTool("remove_queued_messages"),
-    restore_queued_messages: queueTool("restore_queued_messages"),
   };
 }
 

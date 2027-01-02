@@ -10,6 +10,7 @@ import {
   checkDelivery,
   removableMessages,
   restorableMessages,
+  uncertainMessage,
   withMessageAt,
   type QueuePlacement,
 } from "../../../../shared/tasks/queue-state.ts";
@@ -17,7 +18,6 @@ import { now } from "../../../../shared/time.ts";
 import type { Store } from "../storage/store.ts";
 import { costLimitReached } from "./budget.ts";
 import type { QueueCause, QueueWaits } from "./queue-wait.ts";
-import { uncertainSteer } from "./steer-delivery.ts";
 
 /** The queue as `task.queue_changed` records it. */
 export function queueSnapshot(t: Task) {
@@ -114,7 +114,7 @@ export function finishSteers(t: Task) {
 
   t.pending_steers = [];
 
-  if (uncertainSteer(t)) t.queue_paused = true;
+  if (uncertainMessage(t.queue)) t.queue_paused = true;
 }
 
 /**

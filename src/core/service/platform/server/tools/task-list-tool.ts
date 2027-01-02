@@ -10,13 +10,15 @@ import {
 } from "../../../features/tasks/storage/task-pages.ts";
 import type { TaskFilters } from "../../../features/tasks/storage/task-rows.ts";
 import { taskListInput, time, tool, type ToolContext } from "./definition.ts";
+import { taskScope, taskScopeInput } from "./task-scope.ts";
 
 const PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 100;
 
-// These have no defaults. The stdio proxy forwards defaults, and an older
-// service still draining after an update rejects fields it doesn't know.
-const listInput = taskListInput.extend({
+const listInput = taskScopeInput.extend({
+  ...taskListInput,
+  // The rest have no defaults. The stdio proxy forwards defaults, and an older
+  // service still draining after an update rejects fields it doesn't know.
   statuses: z.array(z.enum(statuses)).min(1).optional(),
   provider: z.string().min(1).optional(),
   worker_profile: z.enum(roles).optional(),
@@ -50,44 +52,40 @@ const listInput = taskListInput.extend({
 });
 
 /** The agent's list, search and count of tasks. */
-export const listTasksTool = ({ c, owner }: ToolContext) =>
-  tool({
+export const listTasksTool = (context: ToolContext) => {
+  const { c, owner } = context;
+
+  return tool({
     title: "List tasks",
     readOnly: true,
-    conversation: "chat",
     description:
-      "List, search, or count tasks, newest first. Omitting conversation_id can mean only this chat, and null means all chats. repository is one checkout, and project includes its linked worktrees. search finds one phrase in titles, descriptions, IDs, paths, and branches. Tasks stay open until archived. Don't continue a task just because its title matches.",
+      "List, search, or count tasks, newest first. search finds one phrase in titles, descriptions, IDs, paths, and branches. Tasks stay open until archived. Don't continue a task just because its title matches.",
     schema: listInput,
-    run: ({ mode, limit, cursor, conversation_id, repository, ...rest }) => {
-      const filters: TaskFilters = {
-        ...rest,
-        conversation: conversation_id || undefined,
-        repository: repository || undefined,
-      };
+    run: async ({ mode, limit, cursor, ...input }, request) => {
+      const { scope, project, repository, ...rest } = input;
 
-      // The host can fill in the chat, so name what was read.
-      const scope = {
-        ...rest,
-        conversation_id: filters.conversation ?? null,
-        repository: filters.repository ?? null,
-      };
+      const scoped = await taskScope(
+        context,
+        { scope, project, repository },
+        request,
+      );
+
+      const filters: TaskFilters = { ...rest, ...scoped };
+
+      // The chat's project can be filled in, so name what was read.
+      const read = { ...input, project: scoped.project };
 
       if (mode === "counts") {
-        return { scope, ...countTasks(c.store, owner, filters) };
+        return { filters: read, ...countTasks(c.store, owner, filters) };
       }
 
       if (mode === "attention") {
-        if (!filters.conversation && conversation_id !== null) {
-          throw new Error(
-            "This chat's ID is unknown, so its tasks can't be summarized.",
-          );
-        }
-
         return {
-          scope,
-          covers: filters.conversation
-            ? "Only this chat. If the user asked about the whole project, tell them that."
-            : undefined,
+          filters: read,
+          covers:
+            scope === "chat"
+              ? "Only this chat. If the user asked about the whole project, use scope project."
+              : undefined,
           ...attentionSummary(c, owner, filters, limit ?? PAGE_SIZE),
         };
       }
@@ -107,7 +105,7 @@ export const listTasksTool = ({ c, owner }: ToolContext) =>
       });
 
       return {
-        scope,
+        filters: read,
         tasks:
           mode === "compact"
             ? compactTasks(c.store, owner, ids)
@@ -116,3 +114,4 @@ export const listTasksTool = ({ c, owner }: ToolContext) =>
       };
     },
   });
+};

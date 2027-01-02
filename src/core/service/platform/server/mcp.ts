@@ -70,7 +70,7 @@ export function mcp(
               name,
               () =>
                 d.run(withConversation(d.conversation, args, hints), {
-                  directory: hints.directory,
+                  ...hints,
                   signal: ctx.mcpReq.signal,
                 }),
               d.readOnly === true,

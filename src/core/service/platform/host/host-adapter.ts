@@ -90,13 +90,24 @@ export function boundedDirectory(directory?: string) {
     : undefined;
 }
 
-/** Reads a request's hints from the host, dropping an over-long directory. */
+/** A chat ID, or nothing when it is blank or longer than a task can store. */
+export function boundedConversation(conversation?: string) {
+  return conversation?.trim() && conversation.length <= 256
+    ? conversation
+    : undefined;
+}
+
+/** Reads a request's hints from the host, dropping values out of bounds. */
 export function readHints(
   host: HostAdapter,
   meta: Record<string, unknown> | undefined,
 ): HostHints {
-  const { directory, ...hints } = host.hints(meta);
-  const bounded = boundedDirectory(directory);
+  const hints = host.hints(meta);
+  const directory = boundedDirectory(hints.directory);
+  const conversation = boundedConversation(hints.conversation);
 
-  return bounded === undefined ? hints : { ...hints, directory: bounded };
+  return {
+    ...(directory && { directory }),
+    ...(conversation && { conversation }),
+  };
 }

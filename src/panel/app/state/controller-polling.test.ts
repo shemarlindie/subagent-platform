@@ -65,7 +65,7 @@ test.for(["loads", "fails"] as const)(
     transport.tasks = [task("a")];
 
     transport.handler = (name) => {
-      if (name === "get_panel_context") return context.promise;
+      if (name === "app_get_panel_context") return context.promise;
       if (name === "view.activity") return details.promise;
 
       return undefined;
@@ -353,7 +353,7 @@ test("the panel retries missing scope when it reopens", async () => {
   let attempts = 0;
 
   transport.handler = (name, args) => {
-    if (name !== "get_panel_context") return undefined;
+    if (name !== "app_get_panel_context") return undefined;
     attempts++;
     if (attempts <= 2) throw new Error("Context unavailable");
 

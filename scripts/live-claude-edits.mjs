@@ -101,18 +101,19 @@ export async function prepareEditsFixture(repo) {
 }
 
 async function recordedChanges(control, task_id, turn = 1) {
-  const call = (tool, args) =>
-    callTool(control, "verification", tool, { task_id, ...args }, codexHost);
-
-  const { messages } = await call("list_messages");
+  const { messages } = await callTool(
+    control,
+    "verification",
+    "list_messages",
+    { task_id },
+    codexHost,
+  );
 
   const reply = messages.find(
     (message) => message.kind === "reply" && message.turn === turn,
   );
 
   assert.ok(reply, `Missing reply on turn ${turn}`);
-  const { message } = await call("get_message", { message_id: reply.id });
-  assert.deepEqual(message.changes, reply.changes);
 
   return reply.changes;
 }

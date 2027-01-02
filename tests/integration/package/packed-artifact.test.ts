@@ -657,7 +657,7 @@ describe("packed artifact", () => {
         assert.match(refused, /older than the supported/);
         // Projects and task history stay available.
         await callJson(client, "list_projects");
-        await callJson(client, "list_tasks");
+        await callJson(client, "list_tasks", { scope: "all" });
 
         await retarget(newer);
         worker = await claudeWorker(client);

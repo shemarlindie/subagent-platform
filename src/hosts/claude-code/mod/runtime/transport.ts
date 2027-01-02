@@ -58,7 +58,7 @@ export class ModTransport implements Transport {
       args ??= { conversation_id: await this.host.sessionId() };
       if (request !== this.scopeRequest) return false;
 
-      const data = await this.tool<PanelData>("get_panel_context", args);
+      const data = await this.tool<PanelData>("app_get_panel_context", args);
       if (request !== this.scopeRequest) return false;
 
       if (current && !current()) return false;
@@ -93,7 +93,7 @@ export class ModTransport implements Transport {
 
     if (
       this.offline &&
-      !["get_panel_context", "app_wait_for_updates"].includes(name)
+      !["app_get_panel_context", "app_wait_for_updates"].includes(name)
     ) {
       throw Error("Reconnect before trying again.");
     }

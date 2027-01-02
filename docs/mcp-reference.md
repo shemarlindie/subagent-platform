@@ -71,13 +71,13 @@ doesn't end a `list_messages` wait.
 
 ### Worker wrap-ups
 
-`list_messages` and `get_message` return a reply's `wrap_up` with a `recap` and
-an `ask` with `actions` when the next move waits on someone. Each action is a
-`{ label }` to send back as the answer. The Codex panel shows them as buttons.
-`blocked` means the worker can't go on until someone answers. `list_tasks`
-summaries include `reply.recap` and, when set, `reply.ask` and `reply.blocked`.
-If you started the turn with `send_message`, answer the `ask`. Ask the user only
-when the decision is theirs.
+`list_messages` returns a reply's `wrap_up` with a `recap` and an `ask` with
+`actions` when the next move waits on someone. Each action is a `{ label }` to
+send back as the answer. The Codex panel shows them as buttons. `blocked` means
+the worker can't go on until someone answers. `list_tasks` summaries include
+`reply.recap` and, when set, `reply.ask` and `reply.blocked`. If you started the
+turn with `send_message`, answer the `ask`. Ask the user only when the decision
+is theirs.
 
 ### Worker visuals
 
@@ -173,11 +173,11 @@ after acceptance, so retry them with the original ID.
 
 ## Recorded changes
 
-`list_messages` and `get_message` include `changes` on the turn's reply when the
-worker recorded edits or gaps. A failed or interrupted turn with edits and no
-reply has a `kind: "outcome"` entry instead. A late child edit can return an
-updated entry after your cursor. Replace the entry with the same `id`, even if
-the update removes `changes`.
+`list_messages` includes `changes` on the turn's reply when the worker recorded
+edits or gaps. A failed or interrupted turn with edits and no reply has a
+`kind: "outcome"` entry instead. A late child edit can return an updated entry
+after your cursor. Replace the entry with the same `id`, even if the update
+removes `changes`.
 
 - `files` lists net edits in workspace-relative path order. Each entry has
   `path`, `status` (added, modified or deleted), `source` (tool or command),

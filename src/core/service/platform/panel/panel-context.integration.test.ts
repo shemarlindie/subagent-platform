@@ -17,6 +17,7 @@ import {
   markUnread,
 } from "../../features/tasks/storage/store-test-harness.ts";
 import { RepositoryNotApproved } from "../../features/workspaces/workspace.ts";
+import { readHints } from "../host/host-adapter.ts";
 import { definitions, withConversation } from "../server/tools.ts";
 import { panelTaskList, resolvePanelContext } from "./panel-context.ts";
 
@@ -404,10 +405,8 @@ test("host correlation honors explicit values and isolates supported tools", () 
   for (const name of [
     "start_task",
     "app_start_task",
-    "list_tasks",
-    "get_usage",
     "open_subagent_platform",
-    "get_panel_context",
+    "app_get_panel_context",
   ]) {
     assert.equal(
       withConversation(hints(name), {}, host).conversation_id,
@@ -424,10 +423,12 @@ test("host correlation honors explicit values and isolates supported tools", () 
   }
 
   for (const conversation of ["", "   ", "x".repeat(257)]) {
-    assert.equal(
-      withConversation(hints("list_tasks"), {}, { conversation })
-        .conversation_id,
-      undefined,
+    assert.deepEqual(
+      readHints(
+        { ...testHost, capabilities: {}, hints: () => ({ conversation }) },
+        {},
+      ),
+      {},
     );
   }
 
@@ -441,7 +442,7 @@ test("host correlation honors explicit values and isolates supported tools", () 
     undefined,
   );
 
-  for (const name of ["open_subagent_platform", "get_panel_context"]) {
+  for (const name of ["open_subagent_platform", "app_get_panel_context"]) {
     assert.deepEqual(
       withConversation(hints(name), { task_id: "owned" }, host),
       { task_id: "owned" },

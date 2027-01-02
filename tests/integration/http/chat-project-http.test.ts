@@ -134,7 +134,7 @@ test("Codex directs both callers to approve only the requested project", async (
   assert.deepEqual((await listed.json()).result, []);
 
   assert.equal(
-    (await f.post("/api/tools/get_panel_context", {}, headers)).status,
+    (await f.post("/api/user-tools/app_get_panel_context", {}, headers)).status,
     200,
   );
 
@@ -534,7 +534,7 @@ testDirectoryLinks(
     assert.equal((await current.json()).result.repository, child);
 
     const panel = await f.post(
-      "/api/tools/get_panel_context",
+      "/api/user-tools/app_get_panel_context",
       { host_directory: pathToFileURL(child).href },
       headers,
     );

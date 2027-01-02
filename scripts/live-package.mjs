@@ -219,7 +219,10 @@ async function deleteSessions(context) {
   const { client, service } = context;
   const failures = [];
 
-  const tasks = await call(client, "list_tasks", { archived: "include" });
+  const tasks = await call(client, "list_tasks", {
+    scope: "all",
+    archived: "include",
+  });
 
   for (const { id } of tasks) {
     const args = { task_id: id };

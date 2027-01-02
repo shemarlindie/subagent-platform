@@ -39,17 +39,16 @@ export const time = z
   .transform((value) => new Date(value).toISOString());
 
 /** What the agent's and the panel's task lists both take. */
-export const taskListInput = z.strictObject({
-  conversation_id: z.string().nullable().optional(),
-  repository: z.string().optional(),
-  project: z.string().min(1).max(maxPathLength).optional(),
+export const taskListInput = {
   archived: archivedFilter,
   search: z.string().max(1000).optional(),
-});
+};
 
 /** Request metadata supplied by the transport, separate from tool arguments. */
 export interface ToolRequest {
   directory?: string;
+  /** The chat the call came from. */
+  conversation?: string;
   signal?: AbortSignal;
 }
 

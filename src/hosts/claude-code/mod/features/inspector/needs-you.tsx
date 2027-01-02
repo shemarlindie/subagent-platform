@@ -1,5 +1,6 @@
 import type { RenderChildren } from "claude-code";
 
+import { uncertainMessage } from "../../../../../core/shared/tasks/queue-state.ts";
 import { projectRemoved } from "../../../../../panel/features/projects/selectors.ts";
 import { spentBudget } from "../../../../../panel/features/tasks/chat/chat-model.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
@@ -13,6 +14,7 @@ import { requestResult } from "../chat/answered.ts";
 import { LimitCard } from "../chat/limit-card.tsx";
 import { RequestCard } from "../chat/pending-input.tsx";
 import { RemovedProjectCard } from "../chat/removed-project-card.tsx";
+import { UncertainMessageCard } from "../chat/uncertain-message-card.tsx";
 import { TaskReviewCard } from "../projects/start-review-card.tsx";
 
 /** Scrolls the pane to the section when an action arrives. */
@@ -22,7 +24,7 @@ const NEEDS_YOU = "needs-you";
 const SHOWN = "preview:needs-you:shown";
 
 type DeskAction = {
-  id: "request" | "limit" | "project" | "review";
+  id: "request" | "message" | "limit" | "project" | "review";
   card: RenderChildren;
 };
 
@@ -37,10 +39,18 @@ function deskActions(task: Task) {
   );
 
   const spent = spentBudget(task);
+  const message = uncertainMessage(task.queue);
   const actions: DeskAction[] = [];
 
   if (task.pending_input && !result) {
     actions.push({ id: "request", card: <RequestCard task={task} /> });
+  }
+
+  if (message) {
+    actions.push({
+      id: "message",
+      card: <UncertainMessageCard task={task} message={message} />,
+    });
   }
 
   if (spent) {

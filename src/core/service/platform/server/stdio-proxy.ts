@@ -31,7 +31,11 @@ import { MAX_UPDATE_WAIT_MS } from "../../../shared/tasks/conversation/drafts.ts
 import { MAX_MESSAGE_WAIT_SECONDS } from "../../features/tasks/conversation/message-poll.ts";
 import type { TaskChanges } from "../../features/tasks/conversation/task-wait.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
-import { readHints, type HostAdapter } from "../host/host-adapter.ts";
+import {
+  readHints,
+  type HostAdapter,
+  type HostHints,
+} from "../host/host-adapter.ts";
 import { serverInstructions } from "../host/instructions.ts";
 import { delegationPanel } from "../panel/panel.ts";
 import { connectService } from "../service/launcher.ts";
@@ -131,14 +135,19 @@ function toolResult(d: AnyTool, reply: ToolReply): CallToolResult {
   };
 }
 
-/** Repeats the service's short waits until a task changes or none are running. */
+/**
+ * Repeats the service's short waits until a task changes or none are running.
+ * They share the first call's hints, since the chat can change during the
+ * wait, as with `/clear`.
+ */
 async function waitUntilChanged(
   forwardTool: ForwardTool,
   args: Record<string, unknown>,
+  hints: HostHints,
   signal: AbortSignal,
 ): Promise<ToolReply> {
   for (;;) {
-    const reply = await forwardTool("wait_for_tasks", args, { signal });
+    const reply = await forwardTool("wait_for_tasks", args, { hints, signal });
     if ("error" in reply) return reply;
 
     const { changed, running, marker } = reply.result as TaskChanges;
@@ -179,7 +188,10 @@ function serviceTimeout(name: string, args: Record<string, unknown>) {
 export type ForwardTool = (
   tool: string,
   args: Record<string, unknown>,
-  extra?: Pick<ServerContext["mcpReq"], "_meta" | "signal">,
+  extra?: Partial<Pick<ServerContext["mcpReq"], "_meta" | "signal">> & {
+    /** Replaces the hints read from `_meta`. */
+    hints?: HostHints;
+  },
 ) => Promise<ToolReply>;
 
 export interface StdioProxyOptions {
@@ -251,7 +263,7 @@ export function runStdioProxy({
       );
 
     try {
-      const hints = hintsFor(extra?._meta);
+      const hints = extra?.hints ?? hintsFor(extra?._meta);
 
       const response = await service.post(
         `${d.userOnly ? "user-tools" : "tools"}/${tool}`,
@@ -261,6 +273,9 @@ export function runStdioProxy({
           headers: {
             ...(hints.directory && {
               "X-Host-Directory": encodeURIComponent(hints.directory),
+            }),
+            ...(hints.conversation && {
+              "X-Host-Conversation": encodeURIComponent(hints.conversation),
             }),
             "X-Host": host.id,
           },
@@ -314,8 +329,8 @@ export function runStdioProxy({
 
     for (const [tool, d] of Object.entries(tools)) {
       if (extended.has(tool)) continue;
-      // Only an embedded panel needs the user's tools and its own context.
-      if (!host.panel && (d.userOnly || d.conversation === "panel")) continue;
+      // Only an embedded panel needs the user's tools.
+      if (!host.panel && d.userOnly) continue;
 
       server.registerTool(
         tool,
@@ -331,14 +346,9 @@ export function runStdioProxy({
             const task = await tasks.create(ctx, { ttlMs: null });
             const wait = waits.handle(task.taskId);
 
-            // The chat can change during the wait, as with `/clear`.
-            const chatArgs = withConversation(
-              d.conversation,
-              args,
-              hintsFor(mcpReq._meta),
-            );
+            const hints = hintsFor(mcpReq._meta);
 
-            void waitUntilChanged(forwardTool, chatArgs, wait.signal).then(
+            void waitUntilChanged(forwardTool, args, hints, wait.signal).then(
               (changes) => wait.complete(toolResult(d, changes)),
             );
 
@@ -358,7 +368,7 @@ export function runStdioProxy({
         packagePath("dist/app.html"),
         undefined,
         async (args) =>
-          unwrapToolReply(await forwardTool("get_panel_context", args)),
+          unwrapToolReply(await forwardTool("app_get_panel_context", args)),
       );
 
       server.registerTool(

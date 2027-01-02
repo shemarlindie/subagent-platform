@@ -19,6 +19,7 @@ import { markRead } from "../../features/tasks/storage/store-test-harness.ts";
 import { Store } from "../../features/tasks/storage/store.ts";
 import { Workspaces } from "../../features/workspaces/workspace.ts";
 import { callTool } from "./tools.ts";
+import type { ToolRequest } from "./tools/definition.ts";
 
 async function setup(t: TestContext) {
   const dir = await testDirectory(t, "pending-updates-");
@@ -50,8 +51,11 @@ async function setup(t: TestContext) {
     return task;
   };
 
-  const parent = (name: string, args: Record<string, unknown>) =>
-    callTool(c, "alice", name, args, testHost, "parent");
+  const parent = (
+    name: string,
+    args: Record<string, unknown>,
+    request?: ToolRequest,
+  ) => callTool(c, "alice", name, args, testHost, "parent", request);
 
   const user = (name: string, args: Record<string, unknown>) =>
     callTool(c, "alice", name, args, testHost, "user");
@@ -77,7 +81,7 @@ test("message reads clear the updates they return", async (context) => {
 
   expect(await ids()).toEqual([second.id, first.id]);
 
-  await parent("get_message", {
+  await parent("list_messages", {
     task_id: t.id,
     message_id: `reply_${first.id}`,
   });
@@ -256,11 +260,15 @@ test("the attention summary lists a chat's waits and unread news, and marks noth
 
   save("elsewhere", { status: "failed", conversation_id: "other" });
 
-  const summary = (conversation_id?: string | null) =>
-    parent("list_tasks", { mode: "attention", conversation_id });
+  const summary = (scope?: string) =>
+    parent(
+      "list_tasks",
+      { mode: "attention", scope },
+      { conversation: "chat" },
+    );
 
   const updates = await ids();
-  const first = await summary("chat");
+  const first = await summary();
 
   expect(first).toMatchObject({
     covers: expect.stringContaining("Only this chat"),
@@ -279,13 +287,10 @@ test("the attention summary lists a chat's waits and unread news, and marks noth
     ],
   });
 
-  expect(await summary("chat")).toEqual(first);
+  expect(await summary()).toEqual(first);
   expect(await ids()).toEqual(updates);
 
-  expect(await summary(null)).toMatchObject({ total: 7 });
-
-  // Without the chat's ID, the summary would cover every chat.
-  await expect(summary()).rejects.toThrow("ID is unknown");
+  expect(await summary("all")).toMatchObject({ total: 7 });
 });
 
 test("a chat wait returns each task's change once and ignores progress", async (context) => {
@@ -294,10 +299,11 @@ test("a chat wait returns each task's change once and ignores progress", async (
 
   /** What a wait returns when `change` happens while it is held. */
   const next = async (change?: () => void | Promise<void>) => {
-    const wait = parent("wait_for_tasks", {
-      conversation_id: "chat",
-      marker,
-    }) as ReturnType<typeof waitForTasks>;
+    const wait = parent(
+      "wait_for_tasks",
+      { marker },
+      { conversation: "chat" },
+    ) as ReturnType<typeof waitForTasks>;
 
     await change?.();
     const result = await wait;

@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { queueState } from "../../../../shared/tasks/queue-state.ts";
-import { heldAttention } from "../../../features/tasks/conversation/attention.ts";
 import { taskId, tool, type ToolContext } from "./definition.ts";
 
 const messageId = z.string().max(200);
@@ -43,41 +42,35 @@ export function agentQueueTools({ c, owner }: ToolContext) {
       },
     }),
     remove_queued_messages: tool({
-      title: "Remove queued messages",
+      title: "Remove or restore queued messages",
       description:
-        "Withdraw queued messages before their turns start, whoever sent them. To clear the queue, pass every ID you read. Leave any that arrived since and tell the user. To undo, pass the returned removed list to restore_queued_messages.",
+        "Withdraw queued messages before their turns start, whoever sent them. To clear the queue, pass every ID you read. Leave any that arrived since and tell the user. To undo, call it again with restore instead of message_ids.",
       schema: taskId.extend({
-        message_ids: z.array(messageId).min(1).max(1000),
-      }),
-      run: (a) => {
-        const { task, removed } = c.removeQueued(
-          owner,
-          a.task_id,
-          a.message_ids,
-        );
-
-        return { ...queueState(task), removed };
-      },
-    }),
-    restore_queued_messages: tool({
-      title: "Restore queued messages",
-      description:
-        "Put removed queued messages back at their places. An idle task's queue stays paused, and an archived task is unarchived.",
-      schema: taskId.extend({
-        messages: z
+        message_ids: z.array(messageId).min(1).max(1000).optional(),
+        restore: z
           // Archiving lists what it removed with each message's text as well.
           .array(z.object({ message_id: messageId, index: position }))
           .min(1)
-          .max(1000),
+          .max(1000)
+          .optional()
+          .describe(
+            "The removed list a removal or archive returned, to put those messages back at their places. An idle task's queue stays paused, and an archived task is unarchived.",
+          ),
       }),
-      run: (a) => {
-        const { task, restored } = c.restoreQueued(
-          owner,
-          a.task_id,
-          a.messages,
-        );
+      run: ({ task_id, message_ids, restore }) => {
+        if (message_ids && !restore) {
+          const { task, removed } = c.removeQueued(owner, task_id, message_ids);
 
-        return { ...queueState(task), restored };
+          return { ...queueState(task), removed };
+        }
+
+        if (restore && !message_ids) {
+          const { task, restored } = c.restoreQueued(owner, task_id, restore);
+
+          return { ...queueState(task), restored };
+        }
+
+        throw new Error("Pass either message_ids or restore.");
       },
     }),
     steer_queued_message: tool({
@@ -94,16 +87,19 @@ export function agentQueueTools({ c, owner }: ToolContext) {
       schema: taskId,
       run: (a) => queueState(c.resumeQueue(owner, a.task_id)),
     }),
-    resolve_steer_delivery: tool({
+  };
+}
+
+/** App-only tools for the panel's queue. */
+export function queueTools({ c, owner }: ToolContext) {
+  return {
+    app_resolve_steer_delivery: tool({
       title: "Resolve held message",
       description:
-        "Send the held_message in a task's attention again, or drop it, as the user chose. Tell them which message it was. If attention remains, follow it, since nothing runs until then.",
+        "User interface only: send a message the worker may already have again, or drop it.",
       schema: queuedMessage.extend({ resend: z.boolean() }),
-      run: (a) => {
-        const t = c.resolveSteer(owner, a.task_id, a.message_id, a.resend);
-
-        return { ...queueState(t), ...heldAttention(c, t) };
-      },
+      run: (a) =>
+        queueState(c.resolveSteer(owner, a.task_id, a.message_id, a.resend)),
     }),
   };
 }

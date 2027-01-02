@@ -11,7 +11,7 @@ export function handoffMessage(
   const id = `task_id=${JSON.stringify(task.id)}`;
 
   const read = reply
-    ? `Read the selected reply with get_message using ${id} and message_id=${JSON.stringify(reply.id)}.`
+    ? `Read the selected reply with list_messages using ${id} and message_id=${JSON.stringify(reply.id)}.`
     : `Read the conversation with list_messages using ${id}. Send follow-ups with send_message.`;
 
   const details = [

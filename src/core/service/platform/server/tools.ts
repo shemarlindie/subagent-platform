@@ -40,9 +40,7 @@ export function withConversation(
     return args;
   }
 
-  return session?.trim() && session.length <= 256
-    ? { ...args, conversation_id: session }
-    : args;
+  return session ? { ...args, conversation_id: session } : args;
 }
 
 /** The task tools for a host, including any tools it supplies. */

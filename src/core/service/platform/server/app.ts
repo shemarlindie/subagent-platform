@@ -6,6 +6,7 @@ import { toolFailure } from "../../../shared/panel/tool-reply.ts";
 import type { DraftUpdate } from "../../../shared/tasks/conversation/drafts.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
 import {
+  boundedConversation,
   boundedDirectory,
   requestHost,
   type HostAdapters,
@@ -24,17 +25,23 @@ import { mcp } from "./mcp.ts";
 import { authRejectionLogger, requestLogging } from "./request-logging.ts";
 import { callTool } from "./tools.ts";
 
-/** The host directory a stdio proxy forwards. Malformed values are ignored. */
-function hostDirectory(headers: express.Request["headers"]) {
-  const header = headers["x-host-directory"];
+/** The hints a stdio proxy forwards. Malformed values are ignored. */
+function forwardedHints(headers: express.Request["headers"]) {
+  const read = (name: string) => {
+    const header = headers[name];
+    if (typeof header !== "string") return undefined;
 
-  if (typeof header !== "string") return undefined;
+    try {
+      return decodeURIComponent(header);
+    } catch {
+      return undefined;
+    }
+  };
 
-  try {
-    return boundedDirectory(decodeURIComponent(header));
-  } catch {
-    return undefined;
-  }
+  return {
+    directory: boundedDirectory(read("x-host-directory")),
+    conversation: boundedConversation(read("x-host-conversation")),
+  };
 }
 
 export function application(
@@ -327,7 +334,7 @@ export function application(
         requestHost(hosts, req.headers["x-host"]),
         userRoute || !res.locals.bearer ? "user" : "parent",
         {
-          directory: res.locals.bearer ? hostDirectory(req.headers) : undefined,
+          ...(res.locals.bearer && forwardedHints(req.headers)),
           signal: disconnected.signal,
           userRoute,
         },

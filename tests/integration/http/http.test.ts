@@ -73,7 +73,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       "X-Subagent-Platform": "1",
     };
 
-    const list = () => post("/api/tools/list_tasks", {}, headers);
+    const list = () => post("/api/tools/list_tasks", { scope: "all" }, headers);
     assert.equal((await list()).status, 200);
     assert.equal((await post("/api/logout", {}, headers)).status, 200);
     assert.equal((await list()).status, 401);
@@ -171,7 +171,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
     }
 
     const panelUri = (opener._meta as any).ui.resourceUri;
-    assert.equal(panelUri, "ui://subagent-platform/app-v14");
+    assert.equal(panelUri, "ui://subagent-platform/app-v15");
 
     const resources = await client.listResources();
 
@@ -286,7 +286,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
     });
 
     const globalContext = await client.callTool({
-      name: "get_panel_context",
+      name: "app_get_panel_context",
       arguments: { conversation_id: null },
       _meta: ambientMeta,
     });
@@ -320,14 +320,14 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       ["current-thread"],
     );
 
-    const explicitTasks = await client.callTool({
+    const allTasks = await client.callTool({
       name: "list_tasks",
-      arguments: { conversation_id: "conversation-b" },
+      arguments: { scope: "all", search: "other-thread" },
       _meta: { "openai/session": "conversation-a" },
     });
 
     assert.deepEqual(
-      (panel(explicitTasks).result as { id: string }[]).map((task) => task.id),
+      (panel(allTasks).result as { id: string }[]).map((task) => task.id),
       ["other-thread"],
     );
 

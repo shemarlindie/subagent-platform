@@ -214,7 +214,7 @@ export class FakeTransport implements Transport {
     }
 
     const values: Record<string, unknown> = {
-      get_panel_context: this.context,
+      app_get_panel_context: this.context,
       list_projects: this.projects,
       list_workers: [
         { provider: "claude", profiles: ["reviewer"], capabilities: {} },
@@ -225,7 +225,6 @@ export class FakeTransport implements Transport {
       "view.chat": { items: [], next_cursor: 0 },
       "view.pending": { tasks: [] },
       "view.settings": panelSettingsDefaults,
-      get_message: { message: { id: "parent_1" } },
       get_settings: { values: defaults },
     };
 
