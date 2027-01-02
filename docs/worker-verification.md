@@ -113,7 +113,7 @@ on `PATH`. Use an absolute path outside the checkout.
 ```sh
 npm run build
 PATH="/absolute/path/to/candidate/bin:$PATH" SUBAGENT_PLATFORM_LIVE_VERIFY=1 \
-  node scripts/verify-live-codex.mjs
+  npx tsx scripts/verify-live-codex.mjs
 ```
 
 In PowerShell, put the candidate first on `$env:Path` and set
@@ -160,7 +160,7 @@ PC with the same account, then run the checks in its desktop session:
 
 ```powershell
 $env:SUBAGENT_PLATFORM_LIVE_VERIFY = "1"
-powershell -ExecutionPolicy Bypass -File scripts/live-windows-over-ssh.ps1 "node scripts/verify-live-codex.mjs"
+powershell -ExecutionPolicy Bypass -File scripts/live-windows-over-ssh.ps1 "npx tsx scripts/verify-live-codex.mjs"
 ```
 
 | Scenario    | Checks                                                                                                                               |

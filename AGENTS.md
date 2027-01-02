@@ -185,6 +185,8 @@ The [test level](docs/development.md#test-levels) and
 - If needed, check that the built-in browser pane is shown before taking
   screenshots or running page scripts. Ask the user to show it when it is
   hidden.
+- After pulling or switching branches, run `npm ci` if `package-lock.json`
+  changed.
 - Write scratch files to the session scratchpad, not `/tmp`.
 
 ## Writing style
