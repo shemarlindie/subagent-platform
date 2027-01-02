@@ -49,8 +49,6 @@ test("a new provider controls preparation and input policy without built-in iden
 
   provider.taskPolicy = {
     prepareStart({ input, authority }) {
-      assert.equal(input.approval_mode, undefined);
-
       if (input.model === "forbidden") {
         throw new Error("Native model unavailable");
       }

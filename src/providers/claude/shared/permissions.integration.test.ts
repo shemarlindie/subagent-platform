@@ -231,20 +231,8 @@ class PromptProvider extends TestProvider {
   }
 }
 
-test("new Claude tasks require native permission and decision fields", async () => {
+test("new Claude tasks keep their requested permission and decision maker", async () => {
   const { c, request } = await setupClaudePermissions();
-
-  for (const approval_mode of [
-    "ask_user",
-    "parent_agent",
-    "auto_approve",
-    "deny",
-  ]) {
-    await assert.rejects(
-      c.start("alice", { ...request, approval_mode }, testHost),
-      /Claude uses permission_mode and approval_decider/,
-    );
-  }
 
   const task = await c.start(
     "alice",
@@ -318,7 +306,7 @@ test("persisted Claude tasks retain native approval routing", async () => {
   }
 });
 
-test("native unresolved approvals honor their decision setting independently of execution defaults", async () => {
+test("native unresolved approvals honor their decision setting", async () => {
   const { c, store, request } = await setupClaudePermissions(
     new PromptProvider(),
   );
@@ -327,7 +315,7 @@ test("native unresolved approvals honor their decision setting independently of 
     "alice",
     {
       set: {
-        approvals: { execution_mode: "auto_approve", decider: "user" },
+        approvals: { decider: "user" },
         providers: { claude: { permission_mode: "default" } },
       },
     },

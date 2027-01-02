@@ -1,6 +1,5 @@
 import type { SharedSettings } from "../../../shared/settings/settings-schema.ts";
 import {
-  approvalRank,
   type ApprovalDecider,
   type InputAuthority,
   type Start,
@@ -18,12 +17,7 @@ export interface TaskPreparation {
 export interface ProviderTaskPolicy {
   prepareStart(
     context: TaskPreparation,
-  ): Partial<
-    Pick<
-      Task,
-      "provider_options" | "approval_mode" | "model" | "reasoning_effort"
-    >
-  >;
+  ): Partial<Pick<Task, "provider_options" | "model" | "reasoning_effort">>;
   /** Called only for permissions. Undefined asks the configured decision maker. */
   decideInput(task: Task, tool: string): boolean | undefined;
   parentMayApprove(task: Task): boolean;
@@ -66,32 +60,3 @@ export function approvalDecider(
 
   return requested ?? saved;
 }
-
-/** Whole-execution approval policy for providers without native per-tool permission handling. */
-export const executionTaskPolicy: ProviderTaskPolicy = {
-  inputKind,
-  prepareStart({ input, defaults, authority }) {
-    if (Object.keys(input.provider_options?.[input.provider] ?? {}).length) {
-      throw new Error("Provider does not accept task options");
-    }
-
-    const saved = defaults.approvals.execution_mode;
-    const approval_mode = input.approval_mode ?? saved;
-
-    if (
-      authority !== "user" &&
-      approvalRank[approval_mode] > approvalRank[saved]
-    ) {
-      throw new Error("Task approval mode exceeds the user-approved default");
-    }
-
-    return { approval_mode };
-  },
-  decideInput(task) {
-    if (task.approval_mode === "auto_approve") return true;
-    if (task.approval_mode === "deny") return false;
-
-    return undefined;
-  },
-  parentMayApprove: (task) => task.approval_mode === "parent_agent",
-};

@@ -10,7 +10,6 @@ import {
 } from "../../../../shared/projects/project-review.ts";
 import {
   approvalDeciderSchema,
-  approvalModeSchema,
   providerOptionsSchema,
   roles,
   statuses,
@@ -51,7 +50,6 @@ const storedTaskSchema = z.looseObject({
   description: z.string(),
   provider: z.string(),
   provider_options: providerOptionsSchema.optional(),
-  approval_mode: approvalModeSchema.optional(),
   worker_profile: z.enum(roles),
   repository: z.string(),
   project: z.string().nullable().optional(),

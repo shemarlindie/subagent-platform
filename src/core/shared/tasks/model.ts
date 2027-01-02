@@ -33,16 +33,6 @@ export const modelNameSchema = z
 
 export const reasoningSchema = z.enum(["default", ...reasoningLevels]);
 
-export const approvalModes = [
-  "ask_user",
-  "parent_agent",
-  "auto_approve",
-  "deny",
-] as const;
-
-export type ApprovalMode = (typeof approvalModes)[number];
-export const approvalModeSchema = z.enum(approvalModes);
-
 /** Who answers permission requests a provider's native checks leave open. */
 export const approvalDeciderSchema = z.enum(["user", "parent_agent"]);
 export type ApprovalDecider = z.infer<typeof approvalDeciderSchema>;
@@ -53,20 +43,6 @@ export const providerOptionsSchema = z.record(
 );
 
 export type ProviderOptions = z.infer<typeof providerOptionsSchema>;
-
-export const approvalLabels: Record<ApprovalMode, string> = {
-  ask_user: "Ask user",
-  parent_agent: "Parent agent",
-  auto_approve: "Auto-approve in sandbox",
-  deny: "Deny execution requests",
-};
-
-export const approvalRank: Record<ApprovalMode, number> = {
-  deny: 0,
-  ask_user: 1,
-  parent_agent: 2,
-  auto_approve: 3,
-};
 
 export type InputAuthority = "user" | "parent";
 
@@ -94,11 +70,6 @@ export const startSchema = z.object({
     .optional()
     .describe(
       "Provider-owned options, isolated under the selected provider ID and validated by that provider. Codex takes permission_profile and approval_decider. Claude takes permission_mode, approval_decider and sandbox. sandbox true runs Bash in Claude Code's sandbox. Only the user can set it false when settings turn it on.",
-    ),
-  approval_mode: approvalModeSchema
-    .optional()
-    .describe(
-      "Whole-execution approval policy for providers that support it. Model calls cannot increase approval authority.",
     ),
   provider: z
     .string()

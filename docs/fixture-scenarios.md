@@ -78,13 +78,13 @@ successful subtype and an error flag.
 Choose the task's simulated permission mode and approval decision maker in
 **Advanced task**, then use `[fixture:permission]`:
 
-| Mode                        | Simulated behavior                                            |
-| --------------------------- | ------------------------------------------------------------- |
-| `inherit`                   | Resolve the saved `providers.claude.permission_mode`.         |
-| `default`, `plan`           | Follow the fixture execution approval mode.                   |
-| `dontAsk`                   | Deny.                                                         |
-| `acceptEdits`               | Allow edit tools. Use the execution approval mode for others. |
-| `auto`, `bypassPermissions` | Allow.                                                        |
+| Mode                        | Simulated behavior                                    |
+| --------------------------- | ----------------------------------------------------- |
+| `inherit`                   | Resolve the saved `providers.claude.permission_mode`. |
+| `default`, `plan`           | Ask for approval.                                     |
+| `dontAsk`                   | Deny.                                                 |
+| `acceptEdits`               | Allow edit tools. Ask for approval of others.         |
+| `auto`, `bypassPermissions` | Allow.                                                |
 
 Set `providers.claude.subagents` to `false` to check the blocked subagent path.
 A read-only worker profile starts in `plan`. These checks cover routing and

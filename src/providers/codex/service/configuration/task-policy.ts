@@ -19,10 +19,6 @@ export const codexTaskPolicy = {
   prepareStart(context) {
     const { input, defaults, authority } = context;
 
-    if (input.approval_mode !== undefined) {
-      throw new Error("Codex uses permission_profile and approval_decider.");
-    }
-
     const saved = codexSettings.parse(defaults.providers.codex);
 
     const requested = startOptions.parse(

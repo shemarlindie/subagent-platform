@@ -1,5 +1,5 @@
 import {
-  executionTaskPolicy,
+  nativeInputPolicy,
   type ProviderTaskPolicy,
 } from "../../src/core/service/features/providers/task-policy.ts";
 import { optionsForProvider } from "../../src/core/shared/providers/options.ts";
@@ -18,19 +18,10 @@ export function readFixtureTaskOptions(task: Task) {
 }
 
 export const fixtureTaskPolicy: ProviderTaskPolicy = {
-  ...executionTaskPolicy,
+  ...nativeInputPolicy,
   prepareStart(context) {
-    const { input } = context;
-
     // The fixture has no settings block of its own and reuses Claude's.
-    const provider_options = claudeStartOptions(context, "fixture");
-
-    const execution = executionTaskPolicy.prepareStart({
-      ...context,
-      input: { ...input, provider_options: undefined },
-    });
-
-    return { ...execution, provider_options };
+    return { provider_options: claudeStartOptions(context, "fixture") };
   },
   commandRefusal: claudeTaskPolicy.commandRefusal,
   decideInput(task, tool) {
@@ -47,9 +38,8 @@ export const fixtureTaskPolicy: ProviderTaskPolicy = {
       return true;
     }
 
-    return executionTaskPolicy.decideInput(task, tool);
+    return undefined;
   },
   parentMayApprove: (task) =>
-    readFixtureTaskOptions(task).approval_decider === "parent_agent" ||
-    executionTaskPolicy.parentMayApprove(task),
+    readFixtureTaskOptions(task).approval_decider === "parent_agent",
 };

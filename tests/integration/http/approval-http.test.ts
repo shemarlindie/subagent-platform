@@ -69,7 +69,7 @@ async function setup(t: TestContext) {
 test("console cookie can configure modes and approve while generic bearer API cannot", async (t) => {
   const { c, post, cookie, start, pending } = await setup(t);
 
-  const change = { set: { approvals: { execution_mode: "parent_agent" } } };
+  const change = { set: { approvals: { decider: "parent_agent" } } };
   const blocked = await post("/api/tools/update_settings", change);
   assert.equal(blocked.status, 400);
 
@@ -81,7 +81,7 @@ test("console cookie can configure modes and approve while generic bearer API ca
   );
 
   assert.equal(
-    c.settings.values("local", testHost).approvals.execution_mode,
+    c.settings.values("local", testHost).approvals.decider,
     "parent_agent",
   );
 
@@ -89,7 +89,7 @@ test("console cookie can configure modes and approve while generic bearer API ca
     (
       await post(
         "/api/tools/update_settings",
-        { set: { approvals: { execution_mode: "ask_user" } } },
+        { set: { approvals: { decider: "user" } } },
         cookie,
       )
     ).status,
@@ -130,28 +130,30 @@ test("authenticated admin user-tools route supports user settings, starts, and d
   assert.equal(
     (
       await post("/api/user-tools/app_update_settings", {
-        set: { approvals: { execution_mode: "deny" } },
+        set: { projects: { auto_register_chat: false } },
       })
     ).status,
     200,
   );
 
   assert.equal(
-    c.settings.values("local", testHost).approvals.execution_mode,
-    "deny",
+    c.settings.values("local", testHost).projects.auto_register_chat,
+    false,
   );
 
-  const restricted = await post("/api/tools/start_task", {
+  // Only the user can hand approvals to the parent agent.
+  const delegated = {
     ...start,
-    approval_mode: "ask_user",
-  });
+    provider_options: {
+      fixture: { permission_mode: "default", approval_decider: "parent_agent" },
+    },
+  };
+
+  const restricted = await post("/api/tools/start_task", delegated);
 
   assert.equal(restricted.status, 400);
 
-  const started = await post("/api/user-tools/app_start_task", {
-    ...start,
-    approval_mode: "ask_user",
-  });
+  const started = await post("/api/user-tools/app_start_task", delegated);
 
   assert.equal(started.status, 200);
   const id = (await started.json()).result.id;
@@ -171,7 +173,7 @@ test("authenticated admin user-tools route supports user settings, starts, and d
   assert.equal(
     (
       await post("/api/user-tools/update_settings", {
-        set: { approvals: { execution_mode: "auto_approve" } },
+        set: { approvals: { decider: "parent_agent" } },
       })
     ).status,
     400,
@@ -228,7 +230,7 @@ test("MCP advertises app-only aliases and lets the parent agent answer delegated
     (
       await post(
         "/api/tools/update_settings",
-        { set: { approvals: { execution_mode: "parent_agent" } } },
+        { set: { approvals: { decider: "parent_agent" } } },
         cookie,
       )
     ).status,

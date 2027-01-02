@@ -180,9 +180,8 @@ provider identity. The policy:
   `commandRefusal` with `builtin` set to `undefined`.
 
 Resolved restrictions are stored with the task, so later settings changes cannot
-broaden an existing task's authority. Native policies own their defaults. A
-provider without per-tool native permissions can use `executionTaskPolicy` for
-whole-execution approval. Presentation metadata never selects policy.
+broaden an existing task's authority. Native policies own their defaults.
+Presentation metadata never selects policy.
 
 A provider can name who must answer a request by passing a required decider to
 `RunContext.input`. When the stored input reads poorly, its presentation can set
@@ -235,8 +234,7 @@ Store and validate provider-specific options under
 
 Claude tasks store their native permission mode, permission source, approval
 decision maker and resolved session restrictions under
-`provider_options.claude`. The shared `approval_mode` serves providers with
-whole-execution approval.
+`provider_options.claude`.
 
 A session can run with less than a task asked for, such as when managed policy
 rules out its mode. Requested values stay as they were.
